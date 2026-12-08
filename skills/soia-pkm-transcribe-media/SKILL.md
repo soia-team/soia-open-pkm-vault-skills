@@ -6,9 +6,9 @@ dependencies:
     - soia-pkm-transform-article-visual
     - soia-pkm-transform-article-notebooklm
     - soia-pkm-maintain-vault-health
-version: 1.2.0
+version: 1.3.0
 created_at: 2026-12-08 14:40:00
-updated_at: 2026-12-08 17:48:00
+updated_at: 2026-12-08 18:05:00
 created_by: gemini-4-hydrogen
 updated_by: gemini-4-hydrogen
 ---
@@ -93,7 +93,7 @@ python3 scripts/media_pipeline.py transcribe \
 
 1. **逐段终审**：通读完整 `## 原始逐字稿`，核查专有名词、地名、金融/专业术语同音错词，以及本地粗纲是否存在语义反转、数据遗漏或未披露的商业引流边界。
 2. **保护原音明细**：**绝不篡改原始笔记中的 `## 原始逐字稿` 正文**；仅修正粗纲中的明确语义错误，并在原始笔记中追加折叠的 `## 线上模型校勘表` 与 `curated_note` 双链。
-3. **产出零口水深度整理稿（守底线 + 按题材灵活排版）**：可参考 [assets/curated-article.template.md](assets/curated-article.template.md) 风格（短段易扫读、表格配语义色标与重点高亮、每张高密度表补简短重点解读），不强求固定八股章节；硬底线仅守三条——**不露制作流程/ASR/模型名/时间戳口水话**、**扩展阅读与原话明确区分**、**`## 我的看法` 永远留空**。
+3. **产出高保真深度整理稿与可选二次配音稿（落盘 `<YYYY>/<MM>/深度整理/`）**：写前按每 10 分钟切片做全篇议题覆盘，高保真完整保留原文主要论证、逐城/逐县细节、数据、案例与比喻（去口水不砍干货、绝不过度概括）；精修稿写入 `<博主目录>/<YYYY>/<MM>/深度整理/`（配图路径 `../../../_配图/<slug>/...`），硬底线守牢——**不露制作流程/ASR/模型名/时间戳口水话**、**扩展阅读与原话明确区分**、**`## 我的看法` 永远留空**。若用户需要二次配音/提词/TTS，同步在同目录产出纯净无符号干扰的 `-配音稿.md`（见 [assets/voiceover-script.template.md](assets/voiceover-script.template.md)）并回填 `voiceover_script` 双链；YouTube 链接采集与官方字幕直入见 [references/youtube-ingest.md](references/youtube-ingest.md)。
 4. **按需配图与轻量门禁验收**：长内容推荐配 1 张全篇思维导图 + 1–3 张高价值信息图（克制画图，不每表必画）；可直接套用内置默认渲染器 `scripts/render_curated_visuals.py`（支持 `mindmap` / `overview` / `data_board` / `roadmap`，其中 `roadmap.tiers` 支持 `tone: danger|warn|info|success` 精准控制色阶与勾选/叉号图标），也可按题材自由设计版式或经用户授权调用 `soia-pkm-transform-article-notebooklm` / `soia-pkm-transform-article-visual`。落盘前跑一次 `lint-curated` 核对硬底线：
 
 ```bash

@@ -292,6 +292,40 @@ class ClipWeChatChannelsTests(unittest.TestCase):
             self.assertIn("name: 按分类分组", base_text)
             self.assertIn("name: 按年月分组", base_text)
 
+            # Place a curated note and voiceover script under YYYY/MM/深度整理/ and verify rebuild-overview links both
+            raw_note = next((creator_dir / "2025").rglob("*.md"))
+            cur_dir = raw_note.parent / "深度整理"
+            cur_dir.mkdir(exist_ok=True)
+            cur_stem = f"{raw_note.stem}-深度整理"
+            vo_stem = f"{raw_note.stem}-配音稿"
+            (cur_dir / f"{cur_stem}.md").write_text("---\ntags: [视频精修整理]\n---\n# 精修\n", encoding="utf-8")
+            (cur_dir / f"{vo_stem}.md").write_text("---\ntags: [视频配音稿]\n---\n# 配音\n", encoding="utf-8")
+            raw_txt = raw_note.read_text(encoding="utf-8").replace('curated_note: ""', f'curated_note: "[[{cur_stem}]]"')
+            raw_note.write_text(raw_txt, encoding="utf-8")
+
+            reb = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT),
+                    "rebuild-overview",
+                    "--author",
+                    "嵌套博主",
+                    "--vault",
+                    str(vault),
+                    "--videos-dir",
+                    "Videos",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(reb.returncode, 0, reb.stderr)
+            overview2 = (creator_dir / "00_专辑总览.md").read_text(encoding="utf-8")
+            expected_rel = (cur_dir / cur_stem).relative_to(creator_dir).as_posix()
+            expected_vo_rel = (cur_dir / vo_stem).relative_to(creator_dir).as_posix()
+            self.assertIn(f"[[{expected_rel}|", overview2)
+            self.assertIn(f"[[{expected_vo_rel}|二次配音稿]]", overview2)
+
     def test_video_skills_contain_no_restricted_network_brand_terms(self) -> None:
         import re
 

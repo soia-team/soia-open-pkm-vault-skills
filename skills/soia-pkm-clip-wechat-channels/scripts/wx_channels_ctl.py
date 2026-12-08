@@ -289,6 +289,8 @@ def render_creator_base_yaml(author: str) -> str:
             "    displayName: 视频笔记",
             "  note.curated_note:",
             "    displayName: 图文精修稿",
+            "  note.voiceover_script:",
+            "    displayName: 二次配音稿",
             "  note.category:",
             "    displayName: 分类",
             "  note.published_month:",
@@ -316,6 +318,7 @@ def render_creator_base_yaml(author: str) -> str:
             "    order:",
             "      - file.name",
             "      - curated_note",
+            "      - voiceover_script",
             "      - category",
             "      - transcribe_status",
             "      - duration_min",
@@ -346,6 +349,7 @@ def render_creator_base_yaml(author: str) -> str:
             "    order:",
             "      - file.name",
             "      - curated_note",
+            "      - voiceover_script",
             "      - category",
             "      - transcribe_status",
             "      - duration_min",
@@ -361,6 +365,7 @@ def render_creator_base_yaml(author: str) -> str:
             "    order:",
             "      - file.name",
             "      - curated_note",
+            "      - voiceover_script",
             "      - category",
             "      - duration_min",
             "      - published_at",
@@ -768,11 +773,19 @@ def rebuild_creator_overview(
 ) -> dict[str, object]:
     creator_dir = ensure_creator_bases(videos_root, author, username=username, refresh_base=True)
     rules, default_cat = load_category_rules(author, categories_json)
+    curated_index: dict[str, str] = {
+        p.stem: p.relative_to(creator_dir).with_suffix("").as_posix()
+        for p in sorted(creator_dir.rglob("*-深度整理.md"))
+    }
+    voiceover_index: dict[str, str] = {
+        p.stem: p.relative_to(creator_dir).with_suffix("").as_posix()
+        for p in sorted(creator_dir.rglob("*-配音稿.md"))
+    }
 
     records: list[dict[str, object]] = []
     updated_notes = 0
     for md in sorted(creator_dir.rglob("*.md")):
-        if md.name == "00_专辑总览.md" or md.name.endswith("-深度整理.md"):
+        if md.name == "00_专辑总览.md" or md.name.endswith("-深度整理.md") or md.name.endswith("-配音稿.md"):
             continue
         text = md.read_text(encoding="utf-8", errors="ignore")
         if "视频摘抄" not in text[:500]:
@@ -786,6 +799,7 @@ def rebuild_creator_overview(
         access = extract_frontmatter_field(text, "access") or "免费"
         status = extract_frontmatter_field(text, "transcribe_status") or ("待解锁" if access == "收费专享" else "未下载")
         curated_note = extract_frontmatter_field(text, "curated_note")
+        voiceover_note = extract_frontmatter_field(text, "voiceover_script")
         duration_raw = extract_frontmatter_field(text, "duration_min")
         topics = extract_frontmatter_topics(text)
         existing_cat = extract_frontmatter_field(text, "category")
@@ -811,10 +825,29 @@ def rebuild_creator_overview(
         curated_rel = ""
         if curated_note:
             clean_cur = curated_note.strip().strip("[]").split("|", 1)[0]
-            if "/" in clean_cur:
+            stem_key = Path(clean_cur).stem
+            if stem_key in curated_index:
+                curated_rel = curated_index[stem_key]
+            elif "/" in clean_cur:
                 curated_rel = clean_cur
+            elif (md.parent / "深度整理" / f"{clean_cur}.md").is_file():
+                curated_rel = (md.parent / "深度整理" / clean_cur).relative_to(creator_dir).as_posix()
+            elif (creator_dir / "10_深度整理" / f"{clean_cur}.md").is_file():
+                curated_rel = f"10_深度整理/{clean_cur}"
             else:
                 curated_rel = (md.parent / clean_cur).relative_to(creator_dir).as_posix()
+        voiceover_rel = ""
+        if voiceover_note:
+            clean_vo = voiceover_note.strip().strip("[]").split("|", 1)[0]
+            vo_stem = Path(clean_vo).stem
+            if vo_stem in voiceover_index:
+                voiceover_rel = voiceover_index[vo_stem]
+            elif "/" in clean_vo:
+                voiceover_rel = clean_vo
+            elif (md.parent / "深度整理" / f"{clean_vo}.md").is_file():
+                voiceover_rel = (md.parent / "深度整理" / clean_vo).relative_to(creator_dir).as_posix()
+        elif f"{md.stem}-配音稿" in voiceover_index:
+            voiceover_rel = voiceover_index[f"{md.stem}-配音稿"]
         records.append(
             {
                 "title": title,
@@ -827,6 +860,7 @@ def rebuild_creator_overview(
                 "category": category,
                 "duration_min": duration_raw,
                 "curated_rel": curated_rel,
+                "voiceover_rel": voiceover_rel,
             }
         )
 
@@ -913,8 +947,9 @@ def rebuild_creator_overview(
     if curated_recs:
         for r in curated_recs:
             cur_target = str(r["curated_rel"] or r["rel"])
+            vo_part = f" ｜ 🎙️ [[{r['voiceover_rel']}|二次配音稿]]" if r.get("voiceover_rel") else ""
             lines.append(
-                f"- `{str(r['published_at'])[:10]}` · `[{r['category']}]` [[{cur_target}|{r['title']}（图文深度整理）]]（原始逐字稿：[[{r['rel']}|原文]]）"
+                f"- `{str(r['published_at'])[:10]}` · `[{r['category']}]` [[{cur_target}|{r['title']}（图文深度整理）]]{vo_part}（原始逐字稿：[[{r['rel']}|原文]]）"
             )
     else:
         lines.append("- （暂无已完成图文精修的视频）")
