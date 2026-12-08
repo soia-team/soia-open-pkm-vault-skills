@@ -3,6 +3,16 @@
 本文件由 soia-meta-skill-release 在每次正式发版时自动更新，与 GitHub Release 同源；
 更早的版本演进见 git 提交历史与 GitHub Releases。
 
+## v1.15.3 — 2026-12-08
+
+按月深度整理目录、高保真整理要求、二次配音稿与 YouTube 官方字幕采集支持
+
+## 新增
+- feat(pkm): 按月深度整理目录、二次配音稿与 YouTube 采集支持 (#119)
+
+## 维护
+- chore(release): open next train after v1.15.2 (#118)
+
 ## v1.15.2 — 2026-12-08
 
 新增转写 --note 一键直跑、数据对比榜配图、路线卡语义色控与下载归位自动刷新总览
