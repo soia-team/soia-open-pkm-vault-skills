@@ -188,6 +188,127 @@ class ClipWeChatChannelsTests(unittest.TestCase):
             payload = json.loads(proc.stdout)
             self.assertEqual(payload["results"][0]["status"], "skipped_pid_reused")
 
+    def test_sync_nested_mcp_schema_dedupe_disambiguation_and_rebuild_overview(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            vault = root / "vault"
+            vault.mkdir()
+            rules_file = root / "cats.json"
+            rules_file.write_text(
+                json.dumps(
+                    {
+                        "categories": [
+                            {"name": "转岗轮岗", "pattern": "转岗|轮岗"},
+                            {"name": "宏观资产", "pattern": "银行|财政"},
+                        ],
+                        "default": "综合讨论",
+                    },
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
+            fixture = root / "nested.json"
+            fixture.write_text(
+                json.dumps(
+                    {
+                        "data": {
+                            "continueFlag": 0,
+                            "object": [
+                                {
+                                    "id": "90000111111",
+                                    "createtime": 1765065600,
+                                    "objectDesc": {
+                                        "description": "同类标题测试",
+                                        "media": [{"videoPlayLen": 3600}],
+                                    },
+                                    "liveInfo": {"chargeInfo": {"wecoinAmount": 0}},
+                                },
+                                {
+                                    "id": "90000222222",
+                                    "createtime": 1765069200,
+                                    "objectDesc": {
+                                        "description": "同类标题测试",
+                                        "media": [{"videoPlayLen": 1800}],
+                                    },
+                                    "liveInfo": {"chargeInfo": {"wecoinAmount": 0}},
+                                },
+                                {
+                                    "id": "90000333333",
+                                    "createtime": 1762387200,
+                                    "objectDesc": {
+                                        "description": "小银行与财政压力分析",
+                                        "media": [{"videoPlayLen": 2400}],
+                                    },
+                                    "liveInfo": {"chargeInfo": {"chargeFlag": 1, "wecoinAmount": 50}},
+                                },
+                            ],
+                        }
+                    },
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
+
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT),
+                    "sync-catalog",
+                    "--author",
+                    "嵌套博主",
+                    "--from-json",
+                    str(fixture),
+                    "--limit",
+                    "0",
+                    "--vault",
+                    str(vault),
+                    "--videos-dir",
+                    "Videos",
+                    "--categories-json",
+                    str(rules_file),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            res = json.loads(proc.stdout)
+            self.assertEqual(res["created_count"], 3)
+            self.assertEqual(res["paid_locked_count"], 1)
+
+            creator_dir = vault / "Videos" / "微信视频号" / "嵌套博主"
+            overview = (creator_dir / "00_专辑总览.md").read_text(encoding="utf-8")
+            self.assertIn("## 二、按分类浏览", overview)
+            self.assertIn("## 三、按时间浏览", overview)
+            self.assertIn("宏观资产", overview)
+            self.assertIn("> [!abstract]- 🗂️", overview)
+            self.assertIn("> [!note]- 📅", overview)
+
+            base_text = (creator_dir / "嵌套博主.base").read_text(encoding="utf-8")
+            self.assertIn("name: 精修与待办", base_text)
+            self.assertIn("name: 按分类分组", base_text)
+            self.assertIn("name: 按年月分组", base_text)
+
+    def test_video_skills_contain_no_restricted_network_brand_terms(self) -> None:
+        import re
+
+        forbidden = re.compile(r"(?i)\b(?:vpn|shadowrocket|clash|v2ray)\b")
+        for skill_dir_name in ("soia-pkm-clip-wechat-channels", "soia-pkm-transcribe-media"):
+            skill_root = REPO_ROOT / "skills" / skill_dir_name
+            for path in skill_root.rglob("*"):
+                if not path.is_file():
+                    continue
+                self.assertIsNone(
+                    forbidden.search(path.name),
+                    f"forbidden keyword in filename: {path}",
+                )
+                content = path.read_text(encoding="utf-8", errors="ignore")
+                match = forbidden.search(content)
+                self.assertIsNone(
+                    match,
+                    f"forbidden keyword {match.group(0)!r} found in {path}" if match else "",
+                )
+
 
 if __name__ == "__main__":
     unittest.main()

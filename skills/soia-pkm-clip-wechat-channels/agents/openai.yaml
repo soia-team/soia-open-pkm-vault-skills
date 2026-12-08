@@ -1,4 +1,4 @@
 interface:
   display_name: "PKM Clip WeChat Channels"
-  short_description: "托管微信视频号抓取服务与 VPN 零回环代理，同步博主专辑目录、归位下载视频并联动本地转写与线上图文精修。"
+  short_description: "托管微信视频号本地抓取与物理网卡直连服务，同步博主专辑、按时间分类构建总览并归位下载视频。"
   default_prompt: "Use soia-pkm-clip-wechat-channels: 检查视频号下载与本地转写服务状态，并同步指定博主的直播回放"

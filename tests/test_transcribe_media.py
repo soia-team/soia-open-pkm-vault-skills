@@ -152,6 +152,8 @@ tags: [视频精修整理]
             res = json.loads(ok.stdout)
             self.assertEqual(len(res["outputs"]), 3)
             self.assertTrue((out_dir / "00-全篇思维导图.html").is_file())
+            self.assertTrue((out_dir / "01-核心逻辑全景图.html").is_file())
+            self.assertTrue((out_dir / "02-行动路线与决策框架.html").is_file())
 
             # Inject forbidden ASR process text -> must fail loudly
             spec["meta"]["footer_note"] = "本地 ASR + 线上模型终审校勘"
@@ -278,6 +280,37 @@ tags: [视频精修整理]
             )
             self.assertEqual(proc.returncode, 1)
             self.assertIn("source_sha256_mismatch", proc.stderr)
+
+    def test_merge_skeleton_metadata_preserves_existing_fields(self) -> None:
+        skeleton = (
+            '---\n'
+            'url: "https://weixin.qq.com/sph/DemoUrl"\n'
+            'price_wecoin: 88\n'
+            'category: "宏观资产"\n'
+            'external_id: "998877"\n'
+            'people:\n'
+            '  - "[[闫老师]]"\n'
+            '---\n'
+        )
+        merged = mp.merge_skeleton_metadata(
+            skeleton,
+            {
+                "url": "",
+                "external_id": "",
+                "published_at": "2026-12-07 20:00",
+                "published_month": "2026-12",
+                "access": "免费",
+                "price_wecoin": 0,
+                "category": "",
+                "curated_note": "",
+                "people": None,
+            },
+        )
+        self.assertEqual(merged["url"], "https://weixin.qq.com/sph/DemoUrl")
+        self.assertEqual(merged["price_wecoin"], 88)
+        self.assertEqual(merged["category"], "宏观资产")
+        self.assertEqual(merged["external_id"], "998877")
+        self.assertEqual(merged["people"], ["[[闫老师]]"])
 
 
 if __name__ == "__main__":

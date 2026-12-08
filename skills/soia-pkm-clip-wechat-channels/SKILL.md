@@ -5,16 +5,16 @@ dependencies:
   optional:
     - soia-pkm-transcribe-media
     - soia-pkm-maintain-vault-health
-version: 1.0.0
+version: 1.1.0
 created_at: 2026-12-08 14:40:00
-updated_at: 2026-12-08 14:40:00
+updated_at: 2026-12-08 16:45:00
 created_by: gemini-4-hydrogen
 updated_by: gemini-4-hydrogen
 ---
 
 # soia-pkm-clip-wechat-channels
 
-微信视频号博主专辑归档与本地服务托管技能：把 `wx_video_download`（端口 2022/2023）、Shadowrocket/TUN 零回环上游代理 `en0_direct_proxy.py`（端口 2024）以及本地 `omlx`（端口 21005）的健康体检与启停收进同一套跨 Agent 协议中，避免换宿主或新会话后丢失上下文；负责同步博主直播回放/视频目录、规范归位下载的 MP4，并交由 `soia-pkm-transcribe-media` 与线上强模型产出「原始逐字稿明细 + 图文并茂深度整理稿」。
+微信视频号博主专辑归档与本地服务托管技能：把 `wx_video_download`（端口 2022/2023）、物理网卡防回环直连上游 `en0_direct_proxy.py`（端口 2024）以及本地 `omlx`（端口 21005）的健康体检与启停收进同一套跨 Agent 协议中，避免换宿主或新会话后丢失上下文；负责同步博主直播回放/视频目录、构建按时间与分类分层的专辑总览与 `.base`、规范归位下载的 MP4，并交由 `soia-pkm-transcribe-media` 与线上强模型产出「原始逐字稿明细 + 图文并茂深度整理稿」。
 
 ## 客户可读说明
 
@@ -23,14 +23,15 @@ updated_by: gemini-4-hydrogen
 | 客户想要 | 技能会做 | 客户能看到 |
 |---|---|---|
 | 任何新 Agent 一键查明三服务状态 | `doctor` 统一探测 `en0_direct_proxy(2024)`、`wx_video_download(2022/2023)`、WeChat MCP 与 `omlx(21005)` 及下载队列 | 结构化 JSON 体检报告（含 `checked_at`、端口、PID、`.mp4`/`.part` 列表） |
-| 在不开/不关 VPN 的前提下启停下载服务 | `start` / `stop` 托管启动并按 PID+命令行精准停止（绝不按进程名/端口误杀其他会话） | PID 状态文件路径、监听端口、日志文件位置 |
-| 拉取某视频号博主的专辑目录与回放列表 | 调用本地 MCP 拉取公开元数据，过滤签名 CDN 直链，写入骨架笔记、专辑总览与可点击 `.base` | 专辑总览与 `.base`（已购/免费标记 `未下载`，未购付费标 `收费专享 / 待解锁`） |
+| 在不改动系统全局网络的前提下启停下载服务 | `start` / `stop` 托管启动并按 PID+命令行精准停止（绝不按进程名/端口误杀其他会话） | PID 状态文件路径、监听端口、日志文件位置 |
+| 拉取某视频号博主的专辑目录与回放列表 | 调用本地 MCP 全量分页拉取公开元数据，过滤签名 CDN 直链，写入骨架笔记，并按时间与主题分类生成折叠专辑总览与多视图 `.base` | 分层 `00_专辑总览.md` 与 `.base`（默认首视图聚焦精修与待办，另附按分类/按年月/全量视图） |
 | 归位微信里刚下载好的 MP4 并触发转写精修 | `ingest-downloads` 跳过正在下载的 `.part`，把完成的 `<博主>_<标题>_<spec>.mp4` 归位并输出待转写清单 | 归位后的本地 MP4 路径与衔接 `soia-pkm-transcribe-media` 的下一步命令 |
 
 ### 客户如何使用
 
 - 「帮我体检微信视频号和本地转写服务的状态（`doctor`）」
-- 「启动视频号下载代理服务（保留 VPN 不断开），同步博主 `<博主名>` 最近 10 条直播回放」
+- 「启动视频号本地下载与物理网卡直连服务，全量同步博主 `<博主名>` 的直播回放目录」
+- 「按时间和分类重新整理 `<博主名>` 的 `00_专辑总览.md` 和 `.base` 视图（`rebuild-overview`）」
 - 「我刚在微信里点下载了几个视频，帮我归位并转写成原始明细 + 图文并茂深度整理稿」
 - 「下载完成了，帮我精准停掉刚才启动的后台服务（`stop`）」
 
@@ -42,7 +43,7 @@ updated_by: gemini-4-hydrogen
 |---|---|---|
 | `wx_video_download`（`ltaoo/wx_channels_download`） | 强依赖 | 本地视频号抓取与 MCP 服务（默认 `~/.local/share/wx_channels_download/`）；缺失时停止并指引用户按官方 Release 安装 |
 | 桌面端微信 + 用户自行安装的本地根证书 | 强依赖 | 仅由用户本人完成证书信任与账号登录，本技能不代执行 `sudo` 或系统安全变更 |
-| Shadowrocket / TUN 分流模块 + 内置 `en0_direct_proxy.py` | 可选增强 | 在保持全局 VPN 不断开时避免代理回环；配置见 [references/services-and-vpn.md](references/services-and-vpn.md) |
+| 本机域名分流规则 + 内置 `en0_direct_proxy.py` | 可选增强 | 在已有网络分流环境下通过物理网卡直连上游避免代理回环；配置见 [references/service-topology.md](references/service-topology.md) |
 | `soia-pkm-transcribe-media` | 可选增强 | 完成下载归位后接力本地 ASR + 线上强模型终审精修 + NAS 转储 |
 
 配置优先级：`CLI 参数` > `环境变量` > `$SOIA_PKM_CLIP_WECHAT_CHANNELS_CONFIG_FILE`（兼容 `ENV_FILE`） > `~/.config/soia-skills/soia-pkm-clip-wechat-channels/config.yml`（模板见 [assets/config.example.yml](assets/config.example.yml)）。
@@ -60,7 +61,7 @@ updated_by: gemini-4-hydrogen
 
 ### 1. 跨 Agent 一站式服务体检与启停
 
-任何 Agent 接手时先跑 `doctor`，一目了然掌握三服务状态与当前下载队列（架构与 VPN 共存原理见 [references/services-and-vpn.md](references/services-and-vpn.md)）：
+任何 Agent 接手时先跑 `doctor`，一目了然掌握三服务状态与当前下载队列（架构与物理网卡防回环原理见 [references/service-topology.md](references/service-topology.md)）：
 
 ```bash
 python3 scripts/wx_channels_ctl.py doctor --json
@@ -69,21 +70,28 @@ python3 scripts/wx_channels_ctl.py start --json
 python3 scripts/wx_channels_ctl.py stop --json
 ```
 
-### 2. 同步博主专辑目录（支持分批试跑）
+### 2. 同步博主专辑目录与重建时间/分类总览
 
 ```bash
 python3 scripts/wx_channels_ctl.py sync-catalog \
   --author "<creator-name>" \
   --username "<creator-finder-id>" \
   --kind live-replays \
-  --limit 10 \
+  --limit 0 \
   --vault <vault-path> \
   --videos-dir "<videos-rel-dir>"
+
+# 按时间（年/月）与主题分类重建 00_专辑总览.md 与多视图 .base（适合数百条以上大专辑）
+python3 scripts/wx_channels_ctl.py rebuild-overview \
+  --author "<creator-name>" \
+  --vault <vault-path> \
+  --videos-dir "<videos-rel-dir>" \
+  [--categories-json <rules.json>]
 ```
 
-- 通过本地 MCP（`http://127.0.0.1:2022/mcp`）拉取列表，按 `external_id` 去重（已存在笔记绝不覆盖人工编辑与已转写正文）。
+- 通过本地 MCP（`http://127.0.0.1:2022/mcp`）自动翻页拉取（`--limit 0` 表示全量），兼容嵌套 `data.object[]` 结构，按 `external_id` 去重且同日同名自动附加短 ID 后缀防撞名。
 - 未购买的收费粉丝专享回放仅建目录卡，标记 `access: 收费专享`、`transcribe_status: 待解锁`，**绝不绕过付费限制**。
-- 自动生成/补齐 `00_专辑总览.md`、`<博主>.base`（第 1 列 `file.name` 可点击，第 2 列 `curated_note`）与总库 `视频馆.base`。
+- `rebuild-overview` 为每条明细回填 `published_month`（`YYYY-MM`）与 `category`（尊重已有手动分类，支持可选 `--categories-json` 或同目录 `.album_categories.json` 自定义规则），生成带状态看板、按分类默认折叠目录、按年月默认折叠目录的 `00_专辑总览.md`，并刷新 `<博主>.base`（默认首视图「精修与待办」轻量秒开，另设「按分类分组」「按年月分组」「已精修图文」「已下载待转写」「收费粉丝专享」「全部回放」视图）。
 
 ### 3. 归位微信 UI 下载的视频并衔接转写精修
 

@@ -59,7 +59,7 @@ flowchart LR
 | [`soia-pkm-clip-x-profile`](https://github.com/soia-team/soia-open-skills/blob/main/docs/skills/soia-pkm-clip-x-profile.md) | 研究公开 X 账号，按时间/关键词/主题/媒体条件筛选，输出摘要或按需转换为 image Prompt Deck | 🟡 |
 | [`soia-pkm-clip-rednote`](https://github.com/soia-team/soia-open-skills/blob/main/docs/skills/soia-pkm-clip-rednote.md) | 归档小红书图文或视频笔记 | ✅ |
 | [`soia-pkm-clip-douyin`](https://github.com/soia-team/soia-open-skills/blob/main/docs/skills/soia-pkm-clip-douyin.md) | 归档抖音视频并保留媒体索引 | ✅ |
-| [`soia-pkm-clip-wechat-channels`](https://github.com/soia-team/soia-open-skills/blob/main/docs/skills/soia-pkm-clip-wechat-channels.md) | 托管视频号抓取服务与 VPN 零回环代理，同步博主专辑并归位下载视频 | 🟡 |
+| [`soia-pkm-clip-wechat-channels`](https://github.com/soia-team/soia-open-skills/blob/main/docs/skills/soia-pkm-clip-wechat-channels.md) | 托管视频号本地抓取与物理网卡直连服务，同步博主专辑、按时间分类维护总览并归位下载视频 | 🟡 |
 | [`soia-pkm-transcribe-media`](https://github.com/soia-team/soia-open-skills/blob/main/docs/skills/soia-pkm-transcribe-media.md) | 本地音视频零 token 转写、线上强模型图文精修（含脑图与机械文风门禁）及 NAS 归档 | 🟡 |
 | [`soia-pkm-clip-github-repo`](https://github.com/soia-team/soia-open-skills/blob/main/docs/skills/soia-pkm-clip-github-repo.md) | 把 GitHub 仓库归档为项目卡与调研笔记 | ✅ |
 | [`soia-pkm-clip-drive`](https://github.com/soia-team/soia-open-skills/blob/main/docs/skills/soia-pkm-clip-drive.md) | 批量导入云盘或本地的 PDF / Word / 表格 / 演示文稿；图片需显式 OCR | ✅ |

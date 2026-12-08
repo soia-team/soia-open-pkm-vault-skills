@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Minimal loopback-only HTTP/HTTPS CONNECT proxy bound to a physical NIC on macOS.
 
-Prevents proxy loops when a TUN-based VPN (e.g. Shadowrocket) routes selected
+Prevents proxy loops when a local traffic router or virtual-NIC proxy routes selected
 domestic video domains to a local capture proxy (default 127.0.0.1:2023), while
 the capture proxy forwards upstream traffic through this relay (default 127.0.0.1:2024).
 Listens strictly on 127.0.0.1.

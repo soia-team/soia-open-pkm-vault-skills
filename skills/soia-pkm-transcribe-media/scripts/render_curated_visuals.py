@@ -442,16 +442,17 @@ def build_pages(spec: dict[str, object]) -> list[tuple[str, str, int]]:
     meta = spec.get("meta", {}) if isinstance(spec.get("meta"), dict) else {}
     planned: list[tuple[str, str, dict[str, object]]] = []
     if isinstance(spec.get("mindmap"), dict):
-        planned.append(("00-全篇思维导图.png", "mindmap", spec["mindmap"]))
+        planned.append(("全篇思维导图.png", "mindmap", spec["mindmap"]))
     if isinstance(spec.get("overview"), dict):
-        planned.append(("01-核心逻辑全景图.png", "overview", spec["overview"]))
+        planned.append(("核心逻辑全景图.png", "overview", spec["overview"]))
     if isinstance(spec.get("roadmap"), dict):
-        planned.append(("03-行动路线与决策框架.png", "roadmap", spec["roadmap"]))
+        planned.append(("行动路线与决策框架.png", "roadmap", spec["roadmap"]))
 
     total = len(planned)
     pages: list[tuple[str, str, int]] = []
-    for idx, (filename, kind, section) in enumerate(planned, start=1):
-        label = f"配图 {idx} / {total}"
+    for idx, (base_name, kind, section) in enumerate(planned):
+        filename = f"{idx:02d}-{base_name}"
+        label = f"配图 {idx + 1} / {total}"
         if kind == "mindmap":
             doc, width = render_mindmap_html(meta, section, label)
         elif kind == "overview":
