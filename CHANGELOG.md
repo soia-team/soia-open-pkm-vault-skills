@@ -3,6 +3,16 @@
 本文件由 soia-meta-skill-release 在每次正式发版时自动更新，与 GitHub Release 同源；
 更早的版本演进见 git 提交历史与 GitHub Releases。
 
+## v1.15.1 — 2026-12-08
+
+升级视频号专辑时间分类总览与转写流水线稳定性，并规范网络工程文档表述
+
+## 新增
+- feat(pkm): 升级视频号专辑时间分类总览与转写流程并规范网络术语 (#113)
+
+## 维护
+- chore(release): open next train after v1.15.0 (#112)
+
 ## v1.15.0 — 2026-12-08
 
 新增微信视频号采集托管（soia-pkm-clip-wechat-channels）与本地音视频转写精修（soia-pkm-transcribe-media）技能
