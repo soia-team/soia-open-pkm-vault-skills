@@ -3,6 +3,17 @@
 本文件由 soia-meta-skill-release 在每次正式发版时自动更新，与 GitHub Release 同源；
 更早的版本演进见 git 提交历史与 GitHub Releases。
 
+## v1.15.0 — 2026-12-08
+
+新增微信视频号采集托管（soia-pkm-clip-wechat-channels）与本地音视频转写精修（soia-pkm-transcribe-media）技能
+
+## 新增
+- feat(pkm): 新增微信视频号采集托管与本地音视频转写精修技能 (#109)
+
+## 维护
+- chore(release): 提升 dev 列车版本至 1.15.0-SNAPSHOT（新增 2 个技能） (#110)
+- chore(release): open next train after v1.14.2 (#108)
+
 ## v1.14.2 — 2026-11-18
 
 瘦身 26 个 SKILL.md 并外提公众号批量路线参考
