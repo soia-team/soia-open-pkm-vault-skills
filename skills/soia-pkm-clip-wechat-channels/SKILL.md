@@ -5,9 +5,9 @@ dependencies:
   optional:
     - soia-pkm-transcribe-media
     - soia-pkm-maintain-vault-health
-version: 1.2.0
+version: 1.3.0
 created_at: 2026-12-08 14:40:00
-updated_at: 2026-12-08 17:48:00
+updated_at: 2026-12-08 18:05:00
 created_by: gemini-4-hydrogen
 updated_by: gemini-4-hydrogen
 ---
