@@ -1,0 +1,12 @@
+# Copy to ~/.config/soia-skills/soia-pkm-transcribe-media/config.yml
+# Do NOT put secrets, cookies, or real personal paths in public repos.
+env:
+  OBSIDIAN_VAULT: "<path-to-your-obsidian-vault>"
+  OBSIDIAN_VIDEOS: "Videos"
+  SOIA_MEDIA_WORK_DIR: "<path-to-local-media-workdir>"
+  SOIA_MEDIA_ARCHIVE_ROOT: "<optional-nas-or-shared-disk-path>"
+  SOIA_OMLX_BASE_URL: "http://127.0.0.1:21005/v1"
+  SOIA_OMLX_ASR_MODEL: "Qwen3-ASR-1.7B-bf16"
+  SOIA_OMLX_LLM_MODEL: "Qwen4-35B-A3B-oQ8e-mtp"
+  SOIA_OMLX_WAKE_MODEL: "inkling-2-mini"
+  SOIA_SOIADECK_BIN: "soiadeck"

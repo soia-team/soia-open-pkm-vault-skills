@@ -21,6 +21,7 @@
     "./skills/soia-pkm-clip-web",
     "./skills/soia-pkm-clip-wechat-account",
     "./skills/soia-pkm-clip-wechat-article",
+    "./skills/soia-pkm-clip-wechat-channels",
     "./skills/soia-pkm-clip-x",
     "./skills/soia-pkm-clip-x-profile",
     "./skills/soia-pkm-distill-article-opinion",
@@ -33,6 +34,7 @@
     "./skills/soia-pkm-manage-vault-lifecycle",
     "./skills/soia-pkm-organize-article-moc",
     "./skills/soia-pkm-query-vault",
+    "./skills/soia-pkm-transcribe-media",
     "./skills/soia-pkm-transform-article-notebooklm",
     "./skills/soia-pkm-transform-article-visual",
     "./skills/soia-pkm-translate-article-zh"

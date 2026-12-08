@@ -1,0 +1,4 @@
+interface:
+  display_name: "PKM Transcribe Media"
+  short_description: "本地音视频零 token 转写 + 线上强模型终审校勘与图文并茂深度整理 + Obsidian 视频馆入库及 NAS 归档。"
+  default_prompt: "Use soia-pkm-transcribe-media: 检查本地 omlx 转写服务，转写这个视频并整理成图文并茂深度稿"

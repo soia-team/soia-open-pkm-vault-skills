@@ -6,13 +6,13 @@
 
 **Stop hoarding links you never reopen — turn scattered material into usable knowledge**
 
-Local Markdown, no platform lock-in; 27 skills covering the full knowledge lifecycle
+Local Markdown, no platform lock-in; 29 skills covering the full knowledge lifecycle
 
 [中文](README.md) · English · [Ecosystem portal](https://github.com/soia-team/soia-open-skills)
 
 <p align="center">
   <img alt="plugin version" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fsoia-team%2Fsoia-open-pkm-vault-skills%2Fmain%2F.claude-plugin%2Fplugin.json&query=%24.version&label=plugin&color=F5A623&prefix=v">
-  <img alt="skills" src="https://img.shields.io/badge/skills-27-brightgreen">
+  <img alt="skills" src="https://img.shields.io/badge/skills-29-brightgreen">
   <img alt="hosts" src="https://img.shields.io/badge/hosts-Claude%20%C2%B7%20Codex%20%C2%B7%20WorkBuddy-8A2BE2">
   <img alt="always-on cost" src="https://img.shields.io/badge/always--on-~2.4k%20tok-lightgrey">
   <img alt="license" src="https://img.shields.io/github/license/soia-team/soia-open-pkm-vault-skills?color=blue">
@@ -35,7 +35,7 @@ flowchart LR
     C -.periodic.-> F["Health audit<br/>links · tags · vault map"]
 ```
 
-## 27 skills
+## 29 skills
 
 ### 01 Build and maintain　`Requirements and conventions → local vault structure`
 
@@ -59,6 +59,8 @@ flowchart LR
 | [`soia-pkm-clip-x-profile`](https://github.com/soia-team/soia-open-skills/blob/main/docs/skills/soia-pkm-clip-x-profile.md) | Researches a public X profile with time/topic/media filters, producing summaries or an explicitly requested image Prompt Deck | 🟡 |
 | [`soia-pkm-clip-rednote`](https://github.com/soia-team/soia-open-skills/blob/main/docs/skills/soia-pkm-clip-rednote.md) | Archives a Rednote text or video note | ✅ |
 | [`soia-pkm-clip-douyin`](https://github.com/soia-team/soia-open-skills/blob/main/docs/skills/soia-pkm-clip-douyin.md) | Archives a Douyin video and keeps a local media index | ✅ |
+| [`soia-pkm-clip-wechat-channels`](https://github.com/soia-team/soia-open-skills/blob/main/docs/skills/soia-pkm-clip-wechat-channels.md) | Manages local WeChat Channels capture + VPN direct relay, syncs creator catalogs and ingests downloaded MP4s | 🟡 |
+| [`soia-pkm-transcribe-media`](https://github.com/soia-team/soia-open-skills/blob/main/docs/skills/soia-pkm-transcribe-media.md) | Local zero-token ASR + online strong-model illustrated curation (with mind map & lint gate) and verified NAS archival | 🟡 |
 | [`soia-pkm-clip-github-repo`](https://github.com/soia-team/soia-open-skills/blob/main/docs/skills/soia-pkm-clip-github-repo.md) | Archives a GitHub repo as a project card and research note | ✅ |
 | [`soia-pkm-clip-drive`](https://github.com/soia-team/soia-open-skills/blob/main/docs/skills/soia-pkm-clip-drive.md) | Bulk-imports PDFs, Word, spreadsheet and presentation files; images require explicit OCR | ✅ |
 | [`soia-pkm-alipan-curator`](https://github.com/soia-team/soia-open-skills/blob/main/docs/skills/soia-pkm-alipan-curator.md) | Plans and organizes Alipan resources into a reviewable catalog index | 🟡 |
@@ -93,7 +95,7 @@ flowchart LR
 
 ## Install
 
-Any of three hosts. Installing the domain plugin brings all 27 skills at once.
+Any of three hosts. Installing the domain plugin brings all 29 skills at once.
 
 Publishing and local installation are separate: the default is one skill for one project and one explicit host. Global, whole-domain or all-host scope requires an explicit choice and a dry-run first; publishing never syncs to local hosts automatically.
 

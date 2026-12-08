@@ -1,0 +1,193 @@
+#!/usr/bin/env python3
+"""Unit and fixture-backed forward tests for soia-pkm-clip-wechat-channels."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = REPO_ROOT / "skills" / "soia-pkm-clip-wechat-channels" / "scripts" / "wx_channels_ctl.py"
+SPEC = importlib.util.spec_from_file_location("wx_channels_ctl_under_test", SCRIPT)
+if SPEC is None or SPEC.loader is None:
+    raise RuntimeError(f"cannot load {SCRIPT}")
+ctl = importlib.util.module_from_spec(SPEC)
+sys.modules[SPEC.name] = ctl
+SPEC.loader.exec_module(ctl)
+
+
+class ClipWeChatChannelsTests(unittest.TestCase):
+    def test_sanitize_share_url_strips_signed_cdn_urls(self) -> None:
+        self.assertEqual(
+            ctl.sanitize_share_url("https://weixin.qq.com/sph/AbCdEf123"),
+            "https://weixin.qq.com/sph/AbCdEf123",
+        )
+        self.assertEqual(
+            ctl.sanitize_share_url("https://finder.video.qq.com/251/20302/stodownload?encfilekey=abc&token=xyz"),
+            "",
+        )
+        self.assertEqual(
+            ctl.sanitize_share_url("https://example.com/video?sign=abcdef123456"),
+            "",
+        )
+
+    def test_sync_catalog_respects_paywall_dedupes_and_builds_clickable_bases(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            vault = root / "vault"
+            vault.mkdir()
+            fixture = root / "catalog.json"
+            fixture.write_text(
+                json.dumps(
+                    [
+                        {
+                            "id": "1001",
+                            "title": "免费公开课示例",
+                            "published_at": "2026-12-07 21:00",
+                            "duration_min": 65.4,
+                            "price_wecoin": 0,
+                            "url": "https://weixin.qq.com/sph/FreeDemo01",
+                        },
+                        {
+                            "id": "1002",
+                            "title": "收费粉丝专享示例",
+                            "published_at": "2026-12-07 22:30",
+                            "duration_min": 0,
+                            "price_wecoin": 99,
+                            "url": "https://finder.video.qq.com/secret?encfilekey=LEAKED&token=SECRET",
+                        },
+                    ],
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
+
+            cmd = [
+                sys.executable,
+                str(SCRIPT),
+                "sync-catalog",
+                "--author",
+                "示例博主",
+                "--username",
+                "v2_demo@finder",
+                "--from-json",
+                str(fixture),
+                "--vault",
+                str(vault),
+                "--videos-dir",
+                "Videos",
+            ]
+            first = subprocess.run(cmd, capture_output=True, text=True, check=False)
+            self.assertEqual(first.returncode, 0, first.stderr)
+            res1 = json.loads(first.stdout)
+            self.assertEqual(res1["created_count"], 2)
+            self.assertEqual(res1["paid_locked_count"], 1)
+
+            # Re-run must skip both without overwriting
+            second = subprocess.run(cmd, capture_output=True, text=True, check=False)
+            self.assertEqual(second.returncode, 0, second.stderr)
+            res2 = json.loads(second.stdout)
+            self.assertEqual(res2["created_count"], 0)
+            self.assertEqual(res2["skipped_count"], 2)
+
+            creator_dir = vault / "Videos" / "微信视频号" / "示例博主"
+            paid_note = (creator_dir / "2026" / "12" / "2026-12-07-视频号-收费粉丝专享示例.md").read_text(encoding="utf-8")
+            self.assertIn("access: 收费专享", paid_note)
+            self.assertIn("transcribe_status: 待解锁", paid_note)
+            self.assertNotIn("encfilekey", paid_note)
+            self.assertNotIn("finder.video.qq.com", paid_note)
+
+            creator_base = (creator_dir / "示例博主.base").read_text(encoding="utf-8")
+            self.assertIn("- file.name", creator_base)
+            self.assertIn("- curated_note", creator_base)
+
+    def test_ingest_downloads_ignores_part_files_validates_ftyp_and_updates_note(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            vault = root / "vault"
+            dl_dir = root / "downloads"
+            dl_dir.mkdir()
+            note_dir = vault / "Videos" / "微信视频号" / "示例博主" / "2026" / "12"
+            note_dir.mkdir(parents=True)
+            note = note_dir / "2026-12-04-视频号-中办国办发布教师轮岗示例.md"
+            note.write_text(
+                '---\ntranscribe_status: 未下载\nmedia_local_path: ""\nmedia_sha256: ""\n---\n# 测试\n',
+                encoding="utf-8",
+            )
+
+            valid_mp4 = dl_dir / "示例博主_中办国办发布教师轮岗示例_xWT111.mp4"
+            valid_mp4.write_bytes(b"\x00\x00\x00\x18ftypmp42" + b"real-mp4-data")
+            bad_mp4 = dl_dir / "示例博主_损坏文件_xWT111.mp4"
+            bad_mp4.write_bytes(b"not-a-valid-mp4-header")
+            part_file = dl_dir / "15070709122875268726_xWT111.part"
+            part_file.write_bytes(b"downloading-in-progress")
+
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT),
+                    "ingest-downloads",
+                    "--author",
+                    "示例博主",
+                    "--download-dir",
+                    str(dl_dir),
+                    "--vault",
+                    str(vault),
+                    "--videos-dir",
+                    "Videos",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            payload = json.loads(proc.stdout)
+            self.assertEqual(payload["ingested_count"], 1)
+            self.assertEqual(payload["skipped_invalid_mp4"], [bad_mp4.name])
+            self.assertEqual(payload["in_progress_part_untouched"], [part_file.name])
+            self.assertTrue(part_file.is_file())
+
+            moved = dl_dir / "微信视频号" / "示例博主" / "2026-12-04-中办国办发布教师轮岗示例.mp4"
+            self.assertTrue(moved.is_file())
+            self.assertFalse(valid_mp4.exists())
+
+            note_after = note.read_text(encoding="utf-8")
+            self.assertIn("transcribe_status: 待转写", note_after)
+            self.assertIn(f'media_local_path: "{moved}"', note_after)
+
+    def test_stop_skips_mismatched_pid_command(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            env = {**os.environ, "SOIA_SKILLS_STATE_HOME": tmp}
+            state_dir = Path(tmp) / "soia-pkm-clip-wechat-channels"
+            state_dir.mkdir(parents=True)
+            (state_dir / "services.json").write_text(
+                json.dumps(
+                    {
+                        "en0_direct_proxy": {
+                            "pid": os.getpid(),
+                            "marker": "definitely_not_this_test_runner_marker",
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            proc = subprocess.run(
+                [sys.executable, str(SCRIPT), "stop", "--json"],
+                capture_output=True,
+                text=True,
+                env=env,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            payload = json.loads(proc.stdout)
+            self.assertEqual(payload["results"][0]["status"], "skipped_pid_reused")
+
+
+if __name__ == "__main__":
+    unittest.main()

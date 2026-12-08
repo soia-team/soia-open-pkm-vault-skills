@@ -1,0 +1,12 @@
+# Copy to ~/.config/soia-skills/soia-pkm-clip-wechat-channels/config.yml
+# Do NOT put real credentials, cookies, signed URLs, or personal paths in public repos.
+env:
+  OBSIDIAN_VAULT: "<path-to-your-obsidian-vault>"
+  OBSIDIAN_VIDEOS: "Videos"
+  WX_CHANNELS_HOME: "<path-to-wx_channels_download-dir>"
+  WX_CHANNELS_DOWNLOAD_DIR: "<path-to-local-download-dir>"
+  WX_CHANNELS_MCP_URL: "http://127.0.0.1:2022/mcp"
+  WX_CHANNELS_PROXY_PORT: "2023"
+  DIRECT_PROXY_PORT: "2024"
+  DIRECT_IFACE: "en0"
+  SOIA_OMLX_BASE_URL: "http://127.0.0.1:21005/v1"

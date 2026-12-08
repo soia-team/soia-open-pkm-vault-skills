@@ -1,0 +1,284 @@
+#!/usr/bin/env python3
+"""Unit and fixture-backed forward tests for soia-pkm-transcribe-media."""
+
+from __future__ import annotations
+
+import hashlib
+import importlib.util
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = REPO_ROOT / "skills" / "soia-pkm-transcribe-media" / "scripts" / "media_pipeline.py"
+SPEC = importlib.util.spec_from_file_location("media_pipeline_under_test", SCRIPT)
+if SPEC is None or SPEC.loader is None:
+    raise RuntimeError(f"cannot load {SCRIPT}")
+mp = importlib.util.module_from_spec(SPEC)
+sys.modules[SPEC.name] = mp
+SPEC.loader.exec_module(mp)
+
+
+class TranscribeMediaTests(unittest.TestCase):
+    def test_plan_chunks_prefers_silence_boundaries(self) -> None:
+        silences = [12.0, 58.2, 119.5, 178.0]
+        chunks = mp.plan_chunks(185.0, silences, target_sec=60.0)
+        self.assertEqual(chunks, [(0.0, 58.2), (58.2, 119.5), (119.5, 185.0)])
+
+    def test_lint_curated_blocks_meta_chatter_and_missing_mindmap(self) -> None:
+        dirty = """---
+tags: [视频精修整理]
+---
+
+# 示例整理稿
+
+本文整理自「示例博主」2026-12-07 晚间 89 分钟直播实录。
+
+## 一、开篇
+直播开篇 `[00:00–06:54]`，按主播在 `[04:55–06:54]` 口述口径整理。已由本地 ASR 和线上模型终审校勘。
+
+## 我的看法
+
+这里不小心代写了观点。
+"""
+        dirty_html = [("card.html", "<div>流程：本地 ASR + 线上模型终审精修</div>")]
+        report = mp.lint_curated_document(dirty, dirty_html)
+        self.assertFalse(report["ok"])
+        rules = {v["rule"] for v in report["violations"]}
+        warn_rules = {w["rule"] for w in report["warnings"]}
+        self.assertTrue(
+            {
+                "filler_intro",
+                "timestamp_clutter",
+                "process_meta_asr_model",
+                "non_empty_my_opinion",
+            }.issubset(rules)
+        )
+        self.assertIn("recommend_mindmap_image", warn_rules)
+
+    def test_lint_curated_blocks_stranded_and_consecutive_images(self) -> None:
+        bad_layout = """---
+tags: [视频精修整理]
+---
+
+# 示例
+
+![全篇思维导图](a.png)
+
+![另一张图](b.png)
+
+## 一、第一部分
+
+内容
+
+![路线图](c.png)
+
+---
+
+## 二、第二部分
+
+## 我的看法
+"""
+        report = mp.lint_curated_document(bad_layout)
+        self.assertFalse(report["ok"])
+        rules = {v["rule"] for v in report["violations"]}
+        warn_rules = {w["rule"] for w in report["warnings"]}
+        self.assertIn("consecutive_images_without_text", warn_rules)
+        self.assertIn("image_stranded_before_next_section", rules)
+
+    def test_lint_curated_blocks_cjk_quote_bold_break(self) -> None:
+        broken = "---\ntags: [视频精修整理]\n---\n\n![全篇思维导图](a.png)\n\n呈现**“通缩与通胀”**的体感。\n\n## 我的看法\n"
+        report = mp.lint_curated_document(broken)
+        self.assertFalse(report["ok"])
+        self.assertIn("cjk_quote_bold_break", {v["rule"] for v in report["violations"]})
+
+    def test_render_curated_visuals_html_only_and_rejects_meta_text(self) -> None:
+        renderer = REPO_ROOT / "skills" / "soia-pkm-transcribe-media" / "scripts" / "render_curated_visuals.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            spec_file = root / "spec.json"
+            out_dir = root / "out"
+            spec = {
+                "meta": {"speaker": "示例博主", "date": "2026-12-08", "footer_note": "整理自示例内容。"},
+                "mindmap": {
+                    "title": "示例核心脑图",
+                    "subtitle": "结构一览",
+                    "root_title": "核心命题",
+                    "root_subtitle": "三条主线",
+                    "branches": [
+                        {
+                            "title": "一、信号",
+                            "subtitle": "先行指标",
+                            "items": [
+                                {"key": "指标 A", "value": "核心数据 100"},
+                                {"key": "指标 B", "value": "对照数据 20"},
+                            ],
+                        },
+                        {
+                            "title": "二、应对",
+                            "subtitle": "防守策略",
+                            "items": [{"key": "动作一", "value": "保留流动性"}],
+                        },
+                    ],
+                },
+                "overview": {
+                    "title": "逻辑全景",
+                    "subtitle": "推演链条",
+                    "kpis": [{"number": "100", "label": "核心值", "sub": "说明"}],
+                    "stages": [{"step": "阶段 01", "title": "起点", "bullets": ["要点一"]}],
+                    "frameworks": [{"title": "框架一", "desc": "短句"}],
+                    "reading_notes": [{"label": "提示", "text": "独立核验"}],
+                },
+                "roadmap": {
+                    "title": "行动路线",
+                    "subtitle": "先防守后进攻",
+                    "top_steps": [{"tag": "STEP 01", "title": "排雷", "desc": "核对底仓"}],
+                    "tiers": [{"badge": "下策", "hint": "高风险", "title": "硬扛", "bullets": ["风险一"], "footer": "慎入"}],
+                    "avoid_pills": ["高杠杆"],
+                    "focus_pills": ["流动性"],
+                },
+            }
+            spec_file.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
+            ok = subprocess.run(
+                [sys.executable, str(renderer), "--spec", str(spec_file), "--out-dir", str(out_dir), "--html-only"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(ok.returncode, 0, ok.stderr)
+            res = json.loads(ok.stdout)
+            self.assertEqual(len(res["outputs"]), 3)
+            self.assertTrue((out_dir / "00-全篇思维导图.html").is_file())
+
+            # Inject forbidden ASR process text -> must fail loudly
+            spec["meta"]["footer_note"] = "本地 ASR + 线上模型终审校勘"
+            spec_file.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
+            bad = subprocess.run(
+                [sys.executable, str(renderer), "--spec", str(spec_file), "--out-dir", str(out_dir), "--html-only"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(bad.returncode, 0)
+
+    def test_lint_curated_passes_clean_article_with_mindmap(self) -> None:
+        clean = """---
+tags: [视频精修整理]
+---
+
+# 示例整理稿
+
+## 摘要
+
+根据示例博主直播整理：三组核心观点与行动清单。
+
+![全篇思维导图](../../_配图/sample/00-mindmap.png)
+
+## 一、核心观点
+
+直奔主题的清晰段落。
+
+## 我的看法
+
+## 关联
+- [[原始明细]]
+"""
+        report = mp.lint_curated_document(clean, [("card.html", "<div>来源：示例博主 · 2026-12-07</div>")])
+        self.assertTrue(report["ok"], report)
+        self.assertTrue(report["has_mindmap"])
+        self.assertEqual(report["violation_count"], 0)
+
+    def test_archive_verifies_sha256_copies_both_media_and_backfills_note(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            src_dir = root / "local_media"
+            nas_dir = root / "nas_share"
+            src_dir.mkdir()
+            mp4 = src_dir / "2026-12-07-sample.mp4"
+            mp3 = src_dir / "2026-12-07-sample.mp3"
+            mp4_data = b"\x00\x00\x00\x18ftypisom" + b"video-payload-12345"
+            mp3_data = b"ID3audio-payload-67890"
+            mp4.write_bytes(mp4_data)
+            mp3.write_bytes(mp3_data)
+            expected_sha = hashlib.sha256(mp4_data).hexdigest()
+
+            note = root / "note.md"
+            note.write_text(
+                mp.render_raw_note(
+                    title="示例视频",
+                    platform="微信视频号",
+                    author="示例博主",
+                    published_at="2026-12-07 20:00",
+                    duration_min=12.5,
+                    url="https://weixin.qq.com/sph/example",
+                    external_id="123456",
+                    access="免费",
+                    asr_model="Qwen3-ASR-1.7B-bf16",
+                    llm_model="",
+                    media_path=mp4,
+                    audio_path=mp3,
+                    media_sha256=expected_sha,
+                    summary="示例摘要",
+                    outline_md="",
+                    transcript_md="**[00:00]** 示例逐字稿",
+                    topics=["示例主题"],
+                ),
+                encoding="utf-8",
+            )
+
+            # Dry-run should not create destination files
+            dry = subprocess.run(
+                [sys.executable, str(SCRIPT), "archive", "--note", str(note), "--archive-to", str(nas_dir), "--dry-run"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(dry.returncode, 0, dry.stderr)
+            self.assertTrue(json.loads(dry.stdout)["dry_run"])
+            self.assertFalse(nas_dir.exists())
+
+            # Real archive preserves local files by default and backfills note
+            real = subprocess.run(
+                [sys.executable, str(SCRIPT), "archive", "--note", str(note), "--archive-to", str(nas_dir)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(real.returncode, 0, real.stderr)
+            payload = json.loads(real.stdout)
+            self.assertTrue(payload["ok"])
+            self.assertEqual(len(payload["copied"]), 2)
+            self.assertEqual(payload["deleted_local"], [])
+            self.assertTrue((nas_dir / mp4.name).is_file())
+            self.assertTrue((nas_dir / mp3.name).is_file())
+            self.assertTrue(mp4.is_file())
+
+            updated = note.read_text(encoding="utf-8")
+            self.assertIn(f'archive_storage_path: "{nas_dir / mp4.name}"', updated)
+            self.assertIn("## 我的看法\n\n## 关联", updated)
+
+    def test_archive_rejects_tampered_source_sha256(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            mp4 = root / "sample.mp4"
+            mp4.write_bytes(b"tampered-bytes")
+            note = root / "note.md"
+            note.write_text(
+                f'---\nmedia_local_path: "{mp4}"\nmedia_sha256: "0000deadbeef"\n---\n',
+                encoding="utf-8",
+            )
+            proc = subprocess.run(
+                [sys.executable, str(SCRIPT), "archive", "--note", str(note), "--archive-to", str(root / "nas")],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 1)
+            self.assertIn("source_sha256_mismatch", proc.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
