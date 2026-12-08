@@ -6,9 +6,9 @@ dependencies:
     - soia-pkm-transform-article-visual
     - soia-pkm-transform-article-notebooklm
     - soia-pkm-maintain-vault-health
-version: 1.1.0
+version: 1.2.0
 created_at: 2026-12-08 14:40:00
-updated_at: 2026-12-08 16:50:00
+updated_at: 2026-12-08 17:48:00
 created_by: gemini-4-hydrogen
 updated_by: gemini-4-hydrogen
 ---
@@ -70,6 +70,10 @@ python3 scripts/media_pipeline.py ensure-omlx --json
 ### 第 1 段：本地抽音、静音分段 ASR 与可选粗纲
 
 ```bash
+# 已有骨架笔记（推荐，自动读取 media_local_path 与全部元数据并原地回填）：
+python3 scripts/media_pipeline.py transcribe --note <skeleton-note.md>
+
+# 或独立媒体文件直接入库（需线上精修时一般不加 --with-local-draft 省显存）：
 python3 scripts/media_pipeline.py transcribe \
   --media <path-to-media> \
   --title "<video-title>" \
@@ -78,7 +82,7 @@ python3 scripts/media_pipeline.py transcribe \
   --published-at "<YYYY-MM-DD HH:MM>" \
   --vault <vault-path> \
   --videos-dir "<videos-rel-dir>" \
-  --with-local-draft
+  [--with-local-draft]
 ```
 
 - 自动完成：`ffprobe` 时长探测 → 抽取 16kHz 单声道 MP3（与原视频同目录保留）→ `silencedetect` 静音感知切块（~60s/块）→ 调用 `/v1/audio/transcriptions` 逐块转写并落 JSONL 断点 → 可选调用本地 LLM 产初版粗纲 → 写入原始明细笔记（含 `> [!source]-`、`## 摘要`、`## 核心观点与时间轴`、`## 原始逐字稿`、`## 我的看法` 留空、`## 关联`）并补齐专辑 `.base`。
@@ -90,7 +94,7 @@ python3 scripts/media_pipeline.py transcribe \
 1. **逐段终审**：通读完整 `## 原始逐字稿`，核查专有名词、地名、金融/专业术语同音错词，以及本地粗纲是否存在语义反转、数据遗漏或未披露的商业引流边界。
 2. **保护原音明细**：**绝不篡改原始笔记中的 `## 原始逐字稿` 正文**；仅修正粗纲中的明确语义错误，并在原始笔记中追加折叠的 `## 线上模型校勘表` 与 `curated_note` 双链。
 3. **产出零口水深度整理稿（守底线 + 按题材灵活排版）**：可参考 [assets/curated-article.template.md](assets/curated-article.template.md) 风格（短段易扫读、表格配语义色标与重点高亮、每张高密度表补简短重点解读），不强求固定八股章节；硬底线仅守三条——**不露制作流程/ASR/模型名/时间戳口水话**、**扩展阅读与原话明确区分**、**`## 我的看法` 永远留空**。
-4. **按需配图与轻量门禁验收**：长内容推荐配 1 张全篇思维导图 + 1–3 张高价值信息图（克制画图，不每表必画）；可直接套用内置默认渲染器 `scripts/render_curated_visuals.py` 省 token 出图，也可按题材自由设计版式或经用户授权调用 `soia-pkm-transform-article-notebooklm` / `soia-pkm-transform-article-visual`。落盘前跑一次 `lint-curated` 核对硬底线：
+4. **按需配图与轻量门禁验收**：长内容推荐配 1 张全篇思维导图 + 1–3 张高价值信息图（克制画图，不每表必画）；可直接套用内置默认渲染器 `scripts/render_curated_visuals.py`（支持 `mindmap` / `overview` / `data_board` / `roadmap`，其中 `roadmap.tiers` 支持 `tone: danger|warn|info|success` 精准控制色阶与勾选/叉号图标），也可按题材自由设计版式或经用户授权调用 `soia-pkm-transform-article-notebooklm` / `soia-pkm-transform-article-visual`。落盘前跑一次 `lint-curated` 核对硬底线：
 
 ```bash
 # 可选：快速套用默认视觉渲染器（不强制唯一画风）
