@@ -2,7 +2,7 @@
 
 > Generated from `skills/*/SKILL.md` and optional `agents/openai.yaml`.
 > Do not edit by hand. Run `python3 scripts/generate_skill_catalog.py`.
-> Discoverable by `npx skills add soia-team/soia-open-pkm-vault-skills -l`: 27 skills.
+> Discoverable by `npx skills add soia-team/soia-open-pkm-vault-skills -l`: 29 skills.
 
 ## Source Fields
 
@@ -27,6 +27,7 @@
 | [`soia-pkm-clip-web`](./soia-pkm-clip-web/) | 归档网页、文章和公开播客，并保留 shownotes 与本地音频 | Use $soia-pkm-clip-web to archive this webpage or public podcast episode into my vault, including its shownotes and audio when requested. |
 | [`soia-pkm-clip-wechat-account`](./soia-pkm-clip-wechat-account/) | 批量归档用户自己管理的微信公众号已发文章到 Obsidian vault。支持官方 API、公众号后台接口、登录态 Cookie 三条路线，并按 url 去重 | Use soia-pkm-clip-wechat-account: 批量归档用户自己管理的微信公众号已发文章到 Obsidian vault。支持官方 API、公众号后台接口、登录态 Cookie 三条路线，并按 url 去重 |
 | [`soia-pkm-clip-wechat-article`](./soia-pkm-clip-wechat-article/) | 归档单篇微信公众号文章到 Obsidian vault：抓取静态 HTML，提取标题、作者、正文、发布时间和配图，按 clip 家族规范落地；需要 PDF 时优先用 Obsidian 导出 | Use soia-pkm-clip-wechat-article: 归档单篇微信公众号文章到 Obsidian vault：抓取静态 HTML，提取标题、作者、正文、发布时间和配图，按 clip 家族规范落地；需要 PDF 时优先用 Obsidian 导出 |
+| [`soia-pkm-clip-wechat-channels`](./soia-pkm-clip-wechat-channels/) | 托管微信视频号抓取服务与 VPN 零回环代理，同步博主专辑目录、归位下载视频并联动本地转写与线上图文精修。 | Use soia-pkm-clip-wechat-channels: 检查视频号下载与本地转写服务状态，并同步指定博主的直播回放 |
 | [`soia-pkm-clip-x`](./soia-pkm-clip-x/) | 归档 X/Twitter 推文、thread、Article 到 Obsidian vault。基于 fxtwitter API，单条零配置；可选同步 Telegram 收藏。需要 PDF 时优先用 Obsidian 导出 | Use soia-pkm-clip-x: 归档 X/Twitter 推文、thread、Article 到 Obsidian vault。基于 fxtwitter API，单条零配置；可选同步 Telegram 收藏。需要 PDF 时优先用 Obsidian 导出 |
 | [`soia-pkm-clip-x-profile`](./soia-pkm-clip-x-profile/) | 检索并研究公开 X 账号，按条件输出摘要或 image Prompt Deck | Use soia-pkm-clip-x-profile to research a bounded public X profile window, filter by time/topic/evidence conditions, and produce a summary or explicitly route selected posts to soia-media-generate-article-image. |
 | [`soia-pkm-distill-article-opinion`](./soia-pkm-distill-article-opinion/) | 把 Obsidian vault 里收藏的文章「炼」成你自己的观点。读原文 → 苏格拉底式一次抛一个问题 → 你口述回答 → AI 把你的回答整理成「我的看法」段（内容是你的，AI 只帮落文字，绝不替你想、替你写），写完给你回执。也支持主题聚合：把一个 MOC 下多篇文章的观点提炼成一篇综述 | Use soia-pkm-distill-article-opinion: 把 Obsidian vault 里收藏的文章「炼」成你自己的观点。读原文 → 苏格拉底式一次抛一个问题 → 你口述回答 → AI 把你的回答整理成「我的看法」段（内容是你的，AI 只帮落文字，绝不替你想、替你写），写完给你回执。也支持主题聚合：把一个 MOC 下多篇文章的观点提炼成一篇综述 |
@@ -39,6 +40,7 @@
 | [`soia-pkm-manage-vault-lifecycle`](./soia-pkm-manage-vault-lifecycle/) | 整理整个知识库或指定模块，先出清单再安全执行 | Use $soia-pkm-manage-vault-lifecycle to plan this knowledge-base or selected-module reorganization; do not delete, rename, or move anything until I confirm the manifest. |
 | [`soia-pkm-organize-article-moc`](./soia-pkm-organize-article-moc/) | 整理 Obsidian 文章库并安全同步两级 MOC；单篇默认增量，全量重建先预检未知主题。 | Use soia-pkm-organize-article-moc: 整理文章元数据与主题；单篇归档使用 rebuild_moc.py --article 增量同步，只有明确全量任务才在 dry-run 后执行 --full-rebuild。 |
 | [`soia-pkm-query-vault`](./soia-pkm-query-vault/) | 只读搜索整个知识库或指定模块，并区分当前、稳定、证据与历史来源 | Use $soia-pkm-query-vault to search the whole knowledge base or selected module for this question. Distinguish filename hits from extracted/OCR content hits, cite the source path, and never change files. |
+| [`soia-pkm-transcribe-media`](./soia-pkm-transcribe-media/) | 本地音视频零 token 转写 + 线上强模型终审校勘与图文并茂深度整理 + Obsidian 视频馆入库及 NAS 归档。 | Use soia-pkm-transcribe-media: 检查本地 omlx 转写服务，转写这个视频并整理成图文并茂深度稿 |
 | [`soia-pkm-transform-article-notebooklm`](./soia-pkm-transform-article-notebooklm/) | 用 NotebookLM 将文章转换为学习材料 |  |
 | [`soia-pkm-transform-article-visual`](./soia-pkm-transform-article-visual/) | 把文章转换为长图、信息图、海报、封面、插画等视觉产物。HTML/CSS 截图为本地默认方案，可选 Open Design 或 Codex 图生成 |  |
 | [`soia-pkm-translate-article-zh`](./soia-pkm-translate-article-zh/) | 三模式翻译技能（quick 直译 / normal 先分析术语受众再译 / refined 审校润色出版级），把长文机械分块保证术语一致，产出独立译文文件，不覆盖原文。 |  |

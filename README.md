@@ -6,13 +6,13 @@
 
 **别再收藏吃灰——把散落资料变成能用的知识资产**
 
-本地 Markdown，不锁平台；27 个技能串起完整知识生命周期
+本地 Markdown，不锁平台；29 个技能串起完整知识生命周期
 
 [English](README.en.md) · 中文 · [全生态门户](https://github.com/soia-team/soia-open-skills)
 
 <p align="center">
   <img alt="plugin version" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fsoia-team%2Fsoia-open-pkm-vault-skills%2Fmain%2F.claude-plugin%2Fplugin.json&query=%24.version&label=plugin&color=F5A623&prefix=v">
-  <img alt="skills" src="https://img.shields.io/badge/技能-27-brightgreen">
+  <img alt="skills" src="https://img.shields.io/badge/技能-29-brightgreen">
   <img alt="hosts" src="https://img.shields.io/badge/宿主-Claude%20%C2%B7%20Codex%20%C2%B7%20WorkBuddy-8A2BE2">
   <img alt="always-on cost" src="https://img.shields.io/badge/常驻-~2.4k%20tok-lightgrey">
   <img alt="license" src="https://img.shields.io/github/license/soia-team/soia-open-pkm-vault-skills?color=blue">
@@ -35,7 +35,7 @@ flowchart LR
     C -.定期.-> F["健康巡检<br/>死链 · 标签 · 全库地图"]
 ```
 
-## 27 个技能
+## 29 个技能
 
 ### 01 建库与维护　`需求与规范 → 本地知识库结构与标准体系`
 
@@ -59,6 +59,8 @@ flowchart LR
 | [`soia-pkm-clip-x-profile`](https://github.com/soia-team/soia-open-skills/blob/main/docs/skills/soia-pkm-clip-x-profile.md) | 研究公开 X 账号，按时间/关键词/主题/媒体条件筛选，输出摘要或按需转换为 image Prompt Deck | 🟡 |
 | [`soia-pkm-clip-rednote`](https://github.com/soia-team/soia-open-skills/blob/main/docs/skills/soia-pkm-clip-rednote.md) | 归档小红书图文或视频笔记 | ✅ |
 | [`soia-pkm-clip-douyin`](https://github.com/soia-team/soia-open-skills/blob/main/docs/skills/soia-pkm-clip-douyin.md) | 归档抖音视频并保留媒体索引 | ✅ |
+| [`soia-pkm-clip-wechat-channels`](https://github.com/soia-team/soia-open-skills/blob/main/docs/skills/soia-pkm-clip-wechat-channels.md) | 托管视频号抓取服务与 VPN 零回环代理，同步博主专辑并归位下载视频 | 🟡 |
+| [`soia-pkm-transcribe-media`](https://github.com/soia-team/soia-open-skills/blob/main/docs/skills/soia-pkm-transcribe-media.md) | 本地音视频零 token 转写、线上强模型图文精修（含脑图与机械文风门禁）及 NAS 归档 | 🟡 |
 | [`soia-pkm-clip-github-repo`](https://github.com/soia-team/soia-open-skills/blob/main/docs/skills/soia-pkm-clip-github-repo.md) | 把 GitHub 仓库归档为项目卡与调研笔记 | ✅ |
 | [`soia-pkm-clip-drive`](https://github.com/soia-team/soia-open-skills/blob/main/docs/skills/soia-pkm-clip-drive.md) | 批量导入云盘或本地的 PDF / Word / 表格 / 演示文稿；图片需显式 OCR | ✅ |
 | [`soia-pkm-alipan-curator`](https://github.com/soia-team/soia-open-skills/blob/main/docs/skills/soia-pkm-alipan-curator.md) | 规划整理阿里云盘资源，产出馆藏索引 | 🟡 |
@@ -93,7 +95,7 @@ flowchart LR
 
 ## 安装
 
-三个宿主任选，装整个领域插件即 27 个技能一次到位。
+三个宿主任选，装整个领域插件即 29 个技能一次到位。
 
 发布与本机安装分开：默认按项目、明确宿主、单个技能定向安装；全局、整域或全宿主范围只有客户明确选择并先看 dry-run 后执行，发布不会自动同步到本机。
 
