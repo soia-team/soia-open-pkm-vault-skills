@@ -513,6 +513,7 @@ def render_raw_note(
     published_month: str = "",
     curated_note: str = "",
     people: list[str] | None = None,
+    interaction_line: str = "",
 ) -> str:
     topics_yaml = "\n".join(f'  - "[[{t}]]"' for t in topics) if topics else '  - "[[待分类]]"'
     people_list = people if people else [f"[[{author}]]"]
@@ -524,6 +525,7 @@ def render_raw_note(
     safe_cat = category.replace('"', '\\"')
     safe_curated = curated_note.replace('"', '\\"')
     status = "已精修" if curated_note else "已转写"
+    url_display = f"[原视频链接]({url})" if url.startswith(("http://", "https://")) else (url or "未提供")
     lines = [
         "---",
         "tags: [视频摘抄]",
@@ -562,7 +564,8 @@ def render_raw_note(
         "> [!source]- 来源与媒体",
         f"> - 平台 / 博主：{platform} · {author}",
         f"> - 发布时间：{published_at} ｜ 时长：{duration_min:.1f} 分钟 ｜ 权限：{access}",
-        f"> - 原链接：{url or '未提供'}",
+        f"> - 原链接：{url_display}",
+        *([interaction_line] if interaction_line else []),
         f"> - 本地视频：[打开 MP4 原视频（{mp4_mb:.1f} MB）]({file_uri(media_path)})",
         f"> - 本地音频：[打开 MP3 轻量音频（{mp3_mb:.1f} MB）]({file_uri(audio_path)})",
         "> - 共享磁盘归档：待转储（`archive_storage_path`）",
@@ -653,6 +656,11 @@ def extract_frontmatter_list(note_text: str, key: str) -> list[str]:
     return items
 
 
+def extract_interaction_line(note_text: str) -> str:
+    match = re.search(r"^(>\s*-\s*互动快照：.+)$", note_text, re.MULTILINE)
+    return match.group(1).strip() if match else ""
+
+
 def merge_skeleton_metadata(existing_text: str, defaults: dict[str, object]) -> dict[str, object]:
     """Preserve non-empty skeleton frontmatter fields when transcribing an existing catalog note."""
     merged = dict(defaults)
@@ -667,7 +675,68 @@ def merge_skeleton_metadata(existing_text: str, defaults: dict[str, object]) -> 
     existing_people = extract_frontmatter_list(existing_text, "people")
     if existing_people:
         merged["people"] = existing_people
+    if not merged.get("interaction_line"):
+        inter = extract_interaction_line(existing_text)
+        if inter:
+            merged["interaction_line"] = inter
     return merged
+
+
+def resolve_transcribe_target(args: argparse.Namespace, env: dict[str, str]) -> dict[str, object]:
+    """Resolve media path, exact note path, and metadata from either --note or explicit flags."""
+    explicit_note = Path(args.note).expanduser().resolve() if getattr(args, "note", "") else None
+    existing_text = explicit_note.read_text(encoding="utf-8", errors="ignore") if (explicit_note and explicit_note.is_file()) else ""
+
+    media_raw = args.media or (extract_frontmatter_field(existing_text, "media_local_path") if existing_text else "")
+    if not media_raw:
+        raise ValueError("missing_media_path: provide --media or a --note containing media_local_path")
+    media = Path(media_raw).expanduser().resolve()
+
+    platform = args.platform or (extract_frontmatter_field(existing_text, "platform") if existing_text else "") or "本地视频"
+    author = args.author or (extract_frontmatter_field(existing_text, "author") if existing_text else "") or "示例博主"
+    title = args.title or (extract_frontmatter_field(existing_text, "title") if existing_text else "") or media.stem
+    pub = args.published_at or (extract_frontmatter_field(existing_text, "published_at") if existing_text else "") or now_stamp()
+    date_prefix = pub[:10] if re.match(r"^\d{4}-\d{2}-\d{2}", pub) else datetime.now().strftime("%Y-%m-%d")
+    yyyy, mm = date_prefix[:4], date_prefix[5:7]
+
+    note_path = explicit_note
+    vault_raw = args.vault or env.get("OBSIDIAN_VAULT")
+    if note_path is None and vault_raw:
+        vault = Path(vault_raw).expanduser().resolve()
+        videos_rel = args.videos_dir or env.get("OBSIDIAN_VIDEOS", DEFAULT_VIDEOS_DIR)
+        videos_root = vault / videos_rel
+        ensure_vault_bases(videos_root, platform, author)
+        platform_short = "视频号" if platform == "微信视频号" else platform
+        note_dir = videos_root / platform / author / yyyy / mm
+        note_dir.mkdir(parents=True, exist_ok=True)
+        note_path = note_dir / f"{date_prefix}-{platform_short}-{sanitize_filename(title)}.md"
+
+    if not existing_text and note_path and note_path.is_file():
+        existing_text = note_path.read_text(encoding="utf-8", errors="ignore")
+
+    meta: dict[str, object] = {
+        "url": args.url,
+        "external_id": args.external_id,
+        "published_at": pub,
+        "published_month": f"{yyyy}-{mm}",
+        "access": args.access,
+        "price_wecoin": 0,
+        "category": "",
+        "curated_note": "",
+        "people": None,
+        "interaction_line": "",
+    }
+    if existing_text:
+        meta = merge_skeleton_metadata(existing_text, meta)
+
+    return {
+        "media": media,
+        "note_path": note_path,
+        "title": title,
+        "platform": platform,
+        "author": author,
+        "meta": meta,
+    }
 
 
 def cmd_doctor(args: argparse.Namespace, env: dict[str, str], config_file: Path | None) -> int:
@@ -771,10 +840,21 @@ def cmd_extract_audio(args: argparse.Namespace) -> int:
 
 
 def cmd_transcribe(args: argparse.Namespace, env: dict[str, str]) -> int:
-    media = Path(args.media).expanduser().resolve()
+    try:
+        target = resolve_transcribe_target(args, env)
+    except ValueError as exc:
+        print(json.dumps({"ok": False, "error": str(exc)}), file=sys.stderr)
+        return 1
+    media: Path = target["media"]  # type: ignore[assignment]
     if not media.is_file():
         print(json.dumps({"ok": False, "error": f"media_not_found: {media}"}), file=sys.stderr)
         return 1
+    title = str(target["title"])
+    platform = str(target["platform"])
+    author = str(target["author"])
+    note_path: Path | None = target["note_path"]  # type: ignore[assignment]
+    meta: dict[str, object] = target["meta"]  # type: ignore[assignment]
+
     base_url = args.base_url or env.get("SOIA_OMLX_BASE_URL", DEFAULT_BASE_URL)
     asr_model = args.asr_model or env.get("SOIA_OMLX_ASR_MODEL", DEFAULT_ASR_MODEL)
     llm_model = args.llm_model or env.get("SOIA_OMLX_LLM_MODEL", DEFAULT_LLM_MODEL)
@@ -846,42 +926,16 @@ def cmd_transcribe(args: argparse.Namespace, env: dict[str, str]) -> int:
     used_llm = ""
     if args.with_local_draft and llm_model in models:
         summary, outline_md, topics = call_local_llm_draft(
-            base_url, llm_model, args.title or media.stem, args.author, transcript_md
+            base_url, llm_model, title, author, transcript_md
         )
         used_llm = llm_model
 
-    note_path: Path | None = None
-    vault_raw = args.vault or env.get("OBSIDIAN_VAULT")
-    if vault_raw:
-        vault = Path(vault_raw).expanduser().resolve()
-        videos_rel = args.videos_dir or env.get("OBSIDIAN_VIDEOS", DEFAULT_VIDEOS_DIR)
-        videos_root = vault / videos_rel
-        ensure_vault_bases(videos_root, args.platform, args.author)
-        pub = args.published_at or now_stamp()
-        date_prefix = pub[:10] if re.match(r"^\d{4}-\d{2}-\d{2}", pub) else datetime.now().strftime("%Y-%m-%d")
-        yyyy, mm = date_prefix[:4], date_prefix[5:7]
-        title = args.title or media.stem
-        platform_short = "视频号" if args.platform == "微信视频号" else args.platform
-        note_dir = videos_root / args.platform / args.author / yyyy / mm
-        note_dir.mkdir(parents=True, exist_ok=True)
-        note_path = note_dir / f"{date_prefix}-{platform_short}-{sanitize_filename(title)}.md"
-        meta: dict[str, object] = {
-            "url": args.url,
-            "external_id": args.external_id,
-            "published_at": pub,
-            "published_month": f"{yyyy}-{mm}",
-            "access": args.access,
-            "price_wecoin": 0,
-            "category": "",
-            "curated_note": "",
-            "people": None,
-        }
-        if note_path.is_file():
-            meta = merge_skeleton_metadata(note_path.read_text(encoding="utf-8", errors="ignore"), meta)
+    if note_path is not None:
+        note_path.parent.mkdir(parents=True, exist_ok=True)
         note_content = render_raw_note(
             title=title,
-            platform=args.platform,
-            author=args.author,
+            platform=platform,
+            author=author,
             published_at=str(meta["published_at"]),
             duration_min=duration / 60.0,
             url=str(meta["url"]),
@@ -901,6 +955,7 @@ def cmd_transcribe(args: argparse.Namespace, env: dict[str, str]) -> int:
             published_month=str(meta["published_month"]),
             curated_note=str(meta["curated_note"]),
             people=meta["people"] if isinstance(meta["people"], list) else None,
+            interaction_line=str(meta.get("interaction_line", "")),
         )
         note_path.write_text(note_content, encoding="utf-8")
 
@@ -1190,11 +1245,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_ext.add_argument("--force", action="store_true")
 
     p_tr = sub.add_parser("transcribe", help="Silence-aware chunked ASR and vault note intake.")
-    p_tr.add_argument("--media", required=True)
+    p_tr.add_argument("--note", default="", help="Existing skeleton note path (auto-reads media_local_path & metadata and updates in place).")
+    p_tr.add_argument("--media", default="", help="Local media path (optional when --note contains media_local_path).")
     p_tr.add_argument("--audio-out", default="")
     p_tr.add_argument("--title", default="")
-    p_tr.add_argument("--platform", default="本地视频")
-    p_tr.add_argument("--author", default="示例博主")
+    p_tr.add_argument("--platform", default="")
+    p_tr.add_argument("--author", default="")
     p_tr.add_argument("--published-at", default="")
     p_tr.add_argument("--url", default="")
     p_tr.add_argument("--external-id", default="")

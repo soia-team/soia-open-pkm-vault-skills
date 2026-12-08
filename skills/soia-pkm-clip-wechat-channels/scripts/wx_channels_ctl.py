@@ -1414,6 +1414,14 @@ def cmd_ingest_downloads(args: argparse.Namespace, env: dict[str, str]) -> int:
             }
         )
 
+    refreshed_overviews: list[dict[str, object]] = []
+    if not args.dry_run and ingested and vault_raw:
+        videos_root = Path(vault_raw).expanduser().resolve() / videos_rel
+        touched_authors = sorted({str(item["author"]) for item in ingested if item.get("author")})
+        for touched_author in touched_authors:
+            if (videos_root / PLATFORM_NAME / touched_author).is_dir():
+                refreshed_overviews.append(rebuild_creator_overview(videos_root, touched_author))
+
     print(
         json.dumps(
             {
@@ -1424,6 +1432,7 @@ def cmd_ingest_downloads(args: argparse.Namespace, env: dict[str, str]) -> int:
                 "ingested": ingested,
                 "skipped_invalid_mp4": skipped_invalid,
                 "in_progress_part_untouched": active_parts,
+                "refreshed_overviews": refreshed_overviews,
             },
             ensure_ascii=False,
             indent=2,

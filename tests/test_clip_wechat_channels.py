@@ -160,6 +160,9 @@ class ClipWeChatChannelsTests(unittest.TestCase):
             note_after = note.read_text(encoding="utf-8")
             self.assertIn("transcribe_status: 待转写", note_after)
             self.assertIn(f'media_local_path: "{moved}"', note_after)
+            self.assertEqual(len(payload["refreshed_overviews"]), 1)
+            overview_after = (vault / "Videos" / "微信视频号" / "示例博主" / "00_专辑总览.md").read_text(encoding="utf-8")
+            self.assertIn("## 二、按分类浏览", overview_after)
 
     def test_stop_skips_mismatched_pid_command(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

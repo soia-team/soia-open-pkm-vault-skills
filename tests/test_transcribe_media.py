@@ -132,11 +132,30 @@ tags: [视频精修整理]
                     "frameworks": [{"title": "框架一", "desc": "短句"}],
                     "reading_notes": [{"label": "提示", "text": "独立核验"}],
                 },
+                "data_board": {
+                    "title": "区域数据对比",
+                    "subtitle": "量化刻度",
+                    "groups": [
+                        {
+                            "title": "转移支付样本",
+                            "badge": "占比",
+                            "max_value": 100,
+                            "unit": "%",
+                            "rows": [
+                                {"label": "样本甲", "value": 82, "tone": "danger", "note": "极高依赖"},
+                                {"label": "样本乙", "value": 35, "tone": "success", "note": "相对稳健"},
+                            ],
+                        }
+                    ],
+                    "takeaways": [{"label": "结论", "text": "区间差距明显"}],
+                },
                 "roadmap": {
                     "title": "行动路线",
                     "subtitle": "先防守后进攻",
                     "top_steps": [{"tag": "STEP 01", "title": "排雷", "desc": "核对底仓"}],
-                    "tiers": [{"badge": "下策", "hint": "高风险", "title": "硬扛", "bullets": ["风险一"], "footer": "慎入"}],
+                    "tiers": [
+                        {"tone": "warn", "badge": "下策", "hint": "保底切入", "title": "跨学段转岗", "bullets": ["正向保底动作"], "footer": "门槛低"}
+                    ],
                     "avoid_pills": ["高杠杆"],
                     "focus_pills": ["流动性"],
                 },
@@ -150,10 +169,13 @@ tags: [视频精修整理]
             )
             self.assertEqual(ok.returncode, 0, ok.stderr)
             res = json.loads(ok.stdout)
-            self.assertEqual(len(res["outputs"]), 3)
+            self.assertEqual(len(res["outputs"]), 4)
             self.assertTrue((out_dir / "00-全篇思维导图.html").is_file())
             self.assertTrue((out_dir / "01-核心逻辑全景图.html").is_file())
-            self.assertTrue((out_dir / "02-行动路线与决策框架.html").is_file())
+            self.assertTrue((out_dir / "02-核心数据对比榜.html").is_file())
+            self.assertTrue((out_dir / "03-行动路线与决策框架.html").is_file())
+            roadmap_html = (out_dir / "03-行动路线与决策框架.html").read_text(encoding="utf-8")
+            self.assertNotIn('class="tier tier-bad"', roadmap_html)
 
             # Inject forbidden ASR process text -> must fail loudly
             spec["meta"]["footer_note"] = "本地 ASR + 线上模型终审校勘"
@@ -311,6 +333,82 @@ tags: [视频精修整理]
         self.assertEqual(merged["category"], "宏观资产")
         self.assertEqual(merged["external_id"], "998877")
         self.assertEqual(merged["people"], ["[[闫老师]]"])
+
+    def test_resolve_transcribe_target_from_note_and_clickable_url(self) -> None:
+        import argparse
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            mp4 = root / "demo.mp4"
+            mp4.write_bytes(b"\x00\x00\x00\x18ftypmp42")
+            note = root / "2026-12-04-视频号-重复标题-998877.md"
+            note.write_text(
+                "\n".join(
+                    [
+                        "---",
+                        'title: "重复标题"',
+                        "platform: 微信视频号",
+                        "author: 示例博主",
+                        "published_at: 2026-12-04 22:00",
+                        'url: "https://weixin.qq.com/sph/Clickable1"',
+                        'external_id: "123456998877"',
+                        'category: "转岗轮岗"',
+                        f'media_local_path: "{mp4}"',
+                        "people:",
+                        '  - "[[示例博主]]"',
+                        "---",
+                        "",
+                        "> [!source]- 来源与媒体",
+                        "> - 互动快照：赞 12 ｜ 转发 34",
+                        "",
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            ns = argparse.Namespace(
+                note=str(note),
+                media="",
+                title="",
+                platform="",
+                author="",
+                published_at="",
+                url="",
+                external_id="",
+                access="免费",
+                vault="",
+                videos_dir="",
+            )
+            target = mp.resolve_transcribe_target(ns, {})
+            self.assertEqual(target["media"], mp4)
+            self.assertEqual(target["note_path"], note)
+            self.assertEqual(target["title"], "重复标题")
+            self.assertEqual(target["platform"], "微信视频号")
+            self.assertEqual(target["author"], "示例博主")
+            self.assertEqual(target["meta"]["url"], "https://weixin.qq.com/sph/Clickable1")
+            self.assertEqual(target["meta"]["interaction_line"], "> - 互动快照：赞 12 ｜ 转发 34")
+
+            rendered = mp.render_raw_note(
+                title="重复标题",
+                platform="微信视频号",
+                author="示例博主",
+                published_at="2026-12-04 22:00",
+                duration_min=10.0,
+                url="https://weixin.qq.com/sph/Clickable1",
+                external_id="123456998877",
+                access="免费",
+                asr_model="Qwen3-ASR-1.7B-bf16",
+                llm_model="",
+                media_path=mp4,
+                audio_path=root / "demo.mp3",
+                media_sha256="abcdef1234567890",
+                summary="摘要",
+                outline_md="",
+                transcript_md="**[00:00]** 正文",
+                topics=["主题一"],
+                interaction_line="> - 互动快照：赞 12 ｜ 转发 34",
+            )
+            self.assertIn("[原视频链接](https://weixin.qq.com/sph/Clickable1)", rendered)
+            self.assertIn("> - 互动快照：赞 12 ｜ 转发 34", rendered)
 
 
 if __name__ == "__main__":

@@ -331,6 +331,95 @@ def render_overview_html(meta: dict[str, object], ov: dict[str, object], index_l
     return page_html, width
 
 
+def render_data_board_html(meta: dict[str, object], db: dict[str, object], index_label: str) -> tuple[str, int]:
+    """Render a multi-group horizontal bar / tier comparison data card."""
+    width = 1440
+    groups = db.get("groups", []) or []
+    if not isinstance(groups, list) or not groups:
+        raise ValueError("data_board.groups must be a non-empty list")
+    takeaways = db.get("takeaways", []) or []
+    tone_colors = {
+        "danger": "#DC2626",
+        "warn": "#D97706",
+        "info": "#2563EB",
+        "success": "#16A34A",
+        "neutral": "#475569",
+    }
+
+    group_cards: list[str] = []
+    for grp in groups[:2]:
+        rows_html: list[str] = []
+        max_val = float(grp.get("max_value") or 100.0)
+        unit = str(grp.get("unit", "%"))
+        for row in (grp.get("rows") or []):
+            val = float(row.get("value") or 0.0)
+            pct = max(4.0, min(100.0, (val / max_val) * 100.0 if max_val > 0 else 0.0))
+            tone = str(row.get("tone") or "info")
+            bar_color = tone_colors.get(tone, "#2563EB")
+            val_text = str(row.get("display") or f"{val:g}{unit}")
+            note = str(row.get("note") or "")
+            rows_html.append(
+                f'<div class="db-row">'
+                f'<div class="db-head"><span class="db-name">{esc(row.get("label", ""))}</span>'
+                f'<span class="db-val" style="color:{bar_color}">{esc(val_text)}</span></div>'
+                f'<div class="db-track"><div class="db-fill" style="width:{pct:.1f}%; background:{bar_color};"></div></div>'
+                + (f'<div class="db-note">{esc(note)}</div>' if note else "")
+                + "</div>"
+            )
+        group_cards.append(
+            f'<div class="db-card">'
+            f'<div class="db-card-head"><h3>{esc(grp.get("title", ""))}</h3>'
+            f'<span class="badge badge-blue">{esc(grp.get("badge", ""))}</span></div>'
+            f'<div class="db-list">{"".join(rows_html)}</div></div>'
+        )
+
+    takeaway_html = "".join(
+        f'<li><strong>{esc(t.get("label", ""))}</strong>：{esc(t.get("text", ""))}</li>'
+        for t in takeaways[:4]
+    )
+    cols = 2 if len(group_cards) >= 2 else 1
+    css = COMMON_CSS.replace("__WIDTH__", str(width)) + f"""
+  .db-grid {{ display: grid; grid-template-columns: repeat({cols}, 1fr); gap: 20px; margin-bottom: 20px; }}
+  .db-card {{ background: #FAF9F6; border: 1px solid #E5E0D5; border-radius: 16px; padding: 18px 22px; }}
+  .db-card-head {{ display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid #E8E3D9; }}
+  .db-card-head h3 {{ font-size: 17px; font-weight: 800; color: #111827; }}
+  .db-list {{ display: flex; flex-direction: column; gap: 11px; }}
+  .db-row {{ display: flex; flex-direction: column; gap: 4px; }}
+  .db-head {{ display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }}
+  .db-name {{ font-size: 13.5px; font-weight: 700; color: #1F2937; }}
+  .db-val {{ font-size: 14px; font-weight: 800; white-space: nowrap; }}
+  .db-track {{ width: 100%; height: 10px; background: #EAE6DC; border-radius: 999px; overflow: hidden; }}
+  .db-fill {{ height: 100%; border-radius: 999px; }}
+  .db-note {{ font-size: 11.8px; color: #64748B; line-height: 1.35; }}
+  .db-takeaways {{ background: #14213D; color: #F8FAFC; border-radius: 14px; padding: 16px 20px; }}
+  .db-takeaways h4 {{ font-size: 15px; font-weight: 800; color: #FDE68A; margin-bottom: 8px; }}
+  .db-takeaways ul {{ list-style: none; display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 18px; font-size: 13px; line-height: 1.5; color: #E2E8F0; }}
+  .db-takeaways strong {{ color: #FFFFFF; }}
+"""
+    page_html = f"""<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><style>{css}</style></head>
+<body><div class="canvas">
+  <div class="kicker">核心数据对比 · 量化刻度</div>
+  <div class="header">
+    <div>
+      <h1>{esc(db.get("title", ""))}</h1>
+      <div class="subtitle">{esc(db.get("subtitle", ""))}</div>
+    </div>
+    <div class="meta-box">
+      <div><strong>主讲</strong>：{esc(meta.get("speaker", ""))}</div>
+      <div><strong>日期</strong>：{esc(meta.get("date", ""))}</div>
+    </div>
+  </div>
+  <div class="db-grid">{"".join(group_cards)}</div>
+  {f'<div class="db-takeaways"><h4>关键量化解读</h4><ul>{takeaway_html}</ul></div>' if takeaway_html else ''}
+  <div class="footer">
+    <span>{esc(meta.get("footer_note", "数据以官方统计公报为准。"))}</span>
+    <span>{esc(index_label)} · 核心数据对比榜</span>
+  </div>
+</div></body></html>"""
+    return page_html, width
+
+
 def render_roadmap_html(meta: dict[str, object], rm: dict[str, object], index_label: str) -> tuple[str, int]:
     width = 1440
     steps = rm.get("top_steps", []) or []
@@ -343,14 +432,19 @@ def render_roadmap_html(meta: dict[str, object], rm: dict[str, object], index_la
         f'<h3>{esc(s.get("title", ""))}</h3><p>{esc(s.get("desc", ""))}</p></div>'
         for i, s in enumerate(steps[:4])
     )
-    tier_styles = [
-        ("#FCA5A5", "#FEF2F2", "#B91C1C", True),
-        ("#93C5FD", "#EFF6FF", "#1D4ED8", False),
-        ("#86EFAC", "#F0FDF4", "#15803D", False),
-    ]
+    tone_map = {
+        "danger": ("#FCA5A5", "#FEF2F2", "#B91C1C", True),
+        "warn": ("#FCD34D", "#FFFBEB", "#B45309", False),
+        "info": ("#93C5FD", "#EFF6FF", "#1D4ED8", False),
+        "success": ("#86EFAC", "#F0FDF4", "#15803D", False),
+    }
+    default_tones = ["danger", "info", "success"]
     tier_html = []
     for i, t in enumerate(tiers[:3]):
-        bd, bg, fg, is_bad = tier_styles[i % len(tier_styles)]
+        tone_key = str(t.get("tone") or default_tones[i % len(default_tones)]).lower()
+        bd, bg, fg, default_bad = tone_map.get(tone_key, tone_map["info"])
+        bullet_style = str(t.get("bullet_style") or "").lower()
+        is_bad = (bullet_style == "cross") if bullet_style in {"cross", "check"} else default_bad
         cls = "tier tier-bad" if is_bad else "tier"
         bullets = "".join(f"<li>{esc(b)}</li>" for b in (t.get("bullets") or []))
         tier_html.append(
@@ -445,6 +539,8 @@ def build_pages(spec: dict[str, object]) -> list[tuple[str, str, int]]:
         planned.append(("全篇思维导图.png", "mindmap", spec["mindmap"]))
     if isinstance(spec.get("overview"), dict):
         planned.append(("核心逻辑全景图.png", "overview", spec["overview"]))
+    if isinstance(spec.get("data_board"), dict):
+        planned.append(("核心数据对比榜.png", "data_board", spec["data_board"]))
     if isinstance(spec.get("roadmap"), dict):
         planned.append(("行动路线与决策框架.png", "roadmap", spec["roadmap"]))
 
@@ -457,6 +553,8 @@ def build_pages(spec: dict[str, object]) -> list[tuple[str, str, int]]:
             doc, width = render_mindmap_html(meta, section, label)
         elif kind == "overview":
             doc, width = render_overview_html(meta, section, label)
+        elif kind == "data_board":
+            doc, width = render_data_board_html(meta, section, label)
         else:
             doc, width = render_roadmap_html(meta, section, label)
         forbidden = FORBIDDEN_VISUAL_RE.search(doc)
