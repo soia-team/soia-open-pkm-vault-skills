@@ -277,7 +277,144 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def ensure_creator_bases(videos_root: Path, author: str, username: str = "") -> Path:
+def render_creator_base_yaml(author: str) -> str:
+    return "\n".join(
+        [
+            "filters:",
+            "  and:",
+            f'    - author == "{author}"',
+            '    - file.hasTag("视频摘抄")',
+            "properties:",
+            "  file.name:",
+            "    displayName: 视频笔记",
+            "  note.curated_note:",
+            "    displayName: 图文精修稿",
+            "  note.category:",
+            "    displayName: 分类",
+            "  note.published_month:",
+            "    displayName: 年月",
+            "  note.access:",
+            "    displayName: 权限",
+            "  note.price_wecoin:",
+            "    displayName: 微信豆",
+            "  note.transcribe_status:",
+            "    displayName: 转写状态",
+            "  note.duration_min:",
+            "    displayName: 时长(分)",
+            "  note.published_at:",
+            "    displayName: 发布时间",
+            "  note.topics:",
+            "    displayName: 主题",
+            "views:",
+            "  - type: table",
+            "    name: 精修与待办",
+            "    filters:",
+            "      or:",
+            '        - transcribe_status == "已精修"',
+            '        - transcribe_status == "已转写"',
+            '        - transcribe_status == "待转写"',
+            "    order:",
+            "      - file.name",
+            "      - curated_note",
+            "      - category",
+            "      - transcribe_status",
+            "      - duration_min",
+            "      - published_at",
+            "    sort:",
+            "      - property: published_at",
+            "        direction: DESC",
+            "  - type: table",
+            "    name: 按分类分组",
+            "    groupBy:",
+            "      property: category",
+            "      direction: ASC",
+            "    order:",
+            "      - file.name",
+            "      - curated_note",
+            "      - transcribe_status",
+            "      - access",
+            "      - duration_min",
+            "      - published_at",
+            "    sort:",
+            "      - property: published_at",
+            "        direction: DESC",
+            "  - type: table",
+            "    name: 按年月分组",
+            "    groupBy:",
+            "      property: published_month",
+            "      direction: DESC",
+            "    order:",
+            "      - file.name",
+            "      - curated_note",
+            "      - category",
+            "      - transcribe_status",
+            "      - duration_min",
+            "      - published_at",
+            "    sort:",
+            "      - property: published_at",
+            "        direction: DESC",
+            "  - type: table",
+            "    name: 已精修图文",
+            "    filters:",
+            "      and:",
+            '        - transcribe_status == "已精修"',
+            "    order:",
+            "      - file.name",
+            "      - curated_note",
+            "      - category",
+            "      - duration_min",
+            "      - published_at",
+            "      - topics",
+            "    sort:",
+            "      - property: published_at",
+            "        direction: DESC",
+            "  - type: table",
+            "    name: 已下载待转写",
+            "    filters:",
+            "      and:",
+            '        - transcribe_status == "待转写"',
+            "    order:",
+            "      - file.name",
+            "      - category",
+            "      - access",
+            "      - duration_min",
+            "      - published_at",
+            "    sort:",
+            "      - property: published_at",
+            "        direction: DESC",
+            "  - type: table",
+            "    name: 收费粉丝专享",
+            "    filters:",
+            "      and:",
+            '        - access == "收费专享"',
+            "    order:",
+            "      - file.name",
+            "      - category",
+            "      - price_wecoin",
+            "      - transcribe_status",
+            "      - published_at",
+            "    sort:",
+            "      - property: published_at",
+            "        direction: DESC",
+            "  - type: table",
+            "    name: 全部回放",
+            "    order:",
+            "      - file.name",
+            "      - curated_note",
+            "      - category",
+            "      - access",
+            "      - transcribe_status",
+            "      - duration_min",
+            "      - published_at",
+            "    sort:",
+            "      - property: published_at",
+            "        direction: DESC",
+            "",
+        ]
+    )
+
+
+def ensure_creator_bases(videos_root: Path, author: str, username: str = "", *, refresh_base: bool = False) -> Path:
     videos_root.mkdir(parents=True, exist_ok=True)
     creator_dir = videos_root / PLATFORM_NAME / author
     creator_dir.mkdir(parents=True, exist_ok=True)
@@ -299,6 +436,8 @@ def ensure_creator_bases(videos_root: Path, author: str, username: str = "") -> 
                     "    displayName: 平台",
                     "  note.author:",
                     "    displayName: 博主",
+                    "  note.category:",
+                    "    displayName: 分类",
                     "  note.access:",
                     "    displayName: 权限",
                     "  note.transcribe_status:",
@@ -315,6 +454,7 @@ def ensure_creator_bases(videos_root: Path, author: str, username: str = "") -> 
                     "      - curated_note",
                     "      - platform",
                     "      - author",
+                    "      - category",
                     "      - access",
                     "      - transcribe_status",
                     "      - duration_min",
@@ -329,64 +469,8 @@ def ensure_creator_bases(videos_root: Path, author: str, username: str = "") -> 
         )
 
     creator_base = creator_dir / f"{author}.base"
-    if not creator_base.exists():
-        creator_base.write_text(
-            "\n".join(
-                [
-                    "filters:",
-                    "  and:",
-                    f'    - author == "{author}"',
-                    '    - file.hasTag("视频摘抄")',
-                    "properties:",
-                    "  file.name:",
-                    "    displayName: 视频笔记",
-                    "  note.curated_note:",
-                    "    displayName: 图文精修稿",
-                    "  note.access:",
-                    "    displayName: 权限",
-                    "  note.price_wecoin:",
-                    "    displayName: 微信豆",
-                    "  note.transcribe_status:",
-                    "    displayName: 转写状态",
-                    "  note.duration_min:",
-                    "    displayName: 时长(分)",
-                    "  note.published_at:",
-                    "    displayName: 发布时间",
-                    "  note.topics:",
-                    "    displayName: 主题",
-                    "views:",
-                    "  - type: table",
-                    "    name: 全部回放",
-                    "    order:",
-                    "      - file.name",
-                    "      - curated_note",
-                    "      - access",
-                    "      - transcribe_status",
-                    "      - duration_min",
-                    "      - published_at",
-                    "      - topics",
-                    "    sort:",
-                    "      - property: published_at",
-                    "        direction: DESC",
-                    "  - type: table",
-                    "    name: 已转写文稿",
-                    "    filters:",
-                    "      and:",
-                    '        - transcribe_status == "已转写"',
-                    "    order:",
-                    "      - file.name",
-                    "      - curated_note",
-                    "      - duration_min",
-                    "      - published_at",
-                    "      - topics",
-                    "    sort:",
-                    "      - property: published_at",
-                    "        direction: DESC",
-                    "",
-                ]
-            ),
-            encoding="utf-8",
-        )
+    if refresh_base or not creator_base.exists():
+        creator_base.write_text(render_creator_base_yaml(author), encoding="utf-8")
 
     overview = creator_dir / "00_专辑总览.md"
     if not overview.exists():
@@ -404,7 +488,7 @@ def ensure_creator_bases(videos_root: Path, author: str, username: str = "") -> 
                     "",
                     f"# {author} · 视频号专辑",
                     "",
-                    "## 专辑列表视图",
+                    "## 动态数据库视图",
                     "",
                     f"![[{author}.base]]",
                     "",
@@ -429,24 +513,66 @@ def find_existing_external_ids(creator_dir: Path) -> set[str]:
     return found
 
 
+def extract_mcp_page(resp: object) -> tuple[list[dict[str, object]], str, bool]:
+    """Extract item list, next_marker, and continue flag from either flat or nested WeChat MCP payloads."""
+    if isinstance(resp, list):
+        return [x for x in resp if isinstance(x, dict)], "", False
+    if not isinstance(resp, dict):
+        return [], "", False
+    data = resp.get("data") if isinstance(resp.get("data"), dict) else resp
+    items_raw = data.get("object") or data.get("list") or data.get("items") or resp.get("list") or resp.get("items") or []
+    items = [x for x in items_raw if isinstance(x, dict)] if isinstance(items_raw, list) else []
+    next_marker = str(data.get("lastBuffer") or data.get("next_marker") or resp.get("next_marker") or "").strip()
+    cont = bool(int(data.get("continueFlag") or resp.get("continueFlag") or 0)) if next_marker else False
+    return items, next_marker, cont
+
+
 def normalize_catalog_item(raw: dict[str, object], default_kind: str) -> dict[str, object]:
+    obj_desc = raw.get("objectDesc") if isinstance(raw.get("objectDesc"), dict) else {}
+    live_info = raw.get("liveInfo") if isinstance(raw.get("liveInfo"), dict) else {}
+    charge_info = live_info.get("chargeInfo") if isinstance(live_info.get("chargeInfo"), dict) else {}
+    media_list = obj_desc.get("media") if isinstance(obj_desc.get("media"), list) else []
+    first_media = media_list[0] if media_list and isinstance(media_list[0], dict) else {}
+
     item_id = str(raw.get("id") or raw.get("oid") or raw.get("objectId") or "").strip()
-    title = str(raw.get("title") or raw.get("description") or "").strip() or f"未命名-{item_id[-6:]}"
-    price = int(raw.get("price_wecoin") or raw.get("wecoinAmount") or raw.get("price") or 0)
-    access = str(raw.get("access") or ("收费专享" if price > 0 else "免费"))
-    is_paid = access == "收费专享" or price > 0
+    raw_title = (
+        raw.get("title")
+        or raw.get("description")
+        or obj_desc.get("description")
+        or live_info.get("description")
+        or ""
+    )
+    title = re.sub(r"\s+", " ", str(raw_title)).strip() or f"未命名-{item_id[-6:]}"
+
+    price = int(
+        raw.get("price_wecoin")
+        or raw.get("wecoinAmount")
+        or raw.get("price")
+        or charge_info.get("wecoinAmount")
+        or charge_info.get("unitPriceInWecoin")
+        or 0
+    )
+    charge_flag = bool(charge_info.get("chargeFlag") or charge_info.get("isCharged") or raw.get("chargeFlag"))
+    access = str(raw.get("access") or ("收费专享" if (price > 0 or charge_flag) else "免费"))
+    is_paid = access == "收费专享" or price > 0 or charge_flag
+
     published = str(raw.get("published_at") or "").strip()
-    if not published and raw.get("createTime"):
+    ts_raw = raw.get("createTime") or raw.get("createtime")
+    if not published and ts_raw:
         try:
-            published = datetime.fromtimestamp(int(raw["createTime"])).strftime("%Y-%m-%d %H:%M")
+            published = datetime.fromtimestamp(int(ts_raw)).strftime("%Y-%m-%d %H:%M")
         except (ValueError, TypeError, OSError):
             published = now_stamp()
     if not published:
         published = now_stamp()
+    published_month = published[:7] if re.match(r"^\d{4}-\d{2}", published) else datetime.now().strftime("%Y-%m")
+
     duration_min = float(raw.get("duration_min") or 0.0)
-    if duration_min <= 0 and raw.get("duration"):
-        dur_raw = float(raw["duration"])
-        duration_min = round(dur_raw / 60000.0 if dur_raw > 10000 else dur_raw / 60.0, 1)
+    if duration_min <= 0:
+        dur_raw = float(raw.get("duration") or first_media.get("videoPlayLen") or 0.0)
+        if dur_raw > 0:
+            duration_min = round(dur_raw / 60000.0 if dur_raw > 10000 else dur_raw / 60.0, 1)
+
     share_url = sanitize_share_url(str(raw.get("url") or raw.get("feedH5Url") or ""))
     return {
         "external_id": item_id,
@@ -456,13 +582,16 @@ def normalize_catalog_item(raw: dict[str, object], default_kind: str) -> dict[st
         "price_wecoin": price,
         "transcribe_status": "待解锁" if is_paid else "未下载",
         "published_at": published,
+        "published_month": published_month,
         "duration_min": round(duration_min, 1),
         "url": share_url,
     }
 
 
-def render_skeleton_note(author: str, item: dict[str, object]) -> str:
+def render_skeleton_note(author: str, item: dict[str, object], category: str = "未分类") -> str:
     safe_title = str(item["title"]).replace('"', '\\"')
+    safe_cat = category.replace('"', '\\"')
+    pub_month = str(item.get("published_month") or str(item["published_at"])[:7])
     return "\n".join(
         [
             "---",
@@ -475,9 +604,11 @@ def render_skeleton_note(author: str, item: dict[str, object]) -> str:
             f"access: {item['access']}",
             f"price_wecoin: {item['price_wecoin']}",
             f"transcribe_status: {item['transcribe_status']}",
+            f'category: "{safe_cat}"',
             f'external_id: "{item["external_id"]}"',
             f'url: "{item["url"]}"',
             f"published_at: {item['published_at']}",
+            f'published_month: "{pub_month}"',
             f"captured_at: {now_stamp()}",
             f"duration_min: {item['duration_min']}",
             "language: zh",
@@ -519,6 +650,366 @@ def render_skeleton_note(author: str, item: dict[str, object]) -> str:
             "",
         ]
     )
+
+
+def extract_frontmatter_field(note_text: str, key: str) -> str:
+    if not note_text.startswith("---\n"):
+        return ""
+    end = note_text.find("\n---", 4)
+    fm = note_text[4:end] if end != -1 else note_text
+    match = re.search(rf"^{re.escape(key)}:\s*(.*)$", fm, re.MULTILINE)
+    if not match:
+        return ""
+    raw = match.group(1).strip()
+    if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in {"'", '"'}:
+        return raw[1:-1]
+    return raw
+
+
+def extract_frontmatter_topics(note_text: str) -> list[str]:
+    if not note_text.startswith("---\n"):
+        return []
+    end = note_text.find("\n---", 4)
+    fm = note_text[4:end] if end != -1 else note_text
+    match = re.search(r"^topics:[ \t]*(.*)$", fm, re.MULTILINE)
+    if not match:
+        return []
+    inline = match.group(1).strip()
+    raw_items: list[str] = []
+    if inline.startswith("[") and inline.endswith("]"):
+        raw_items = [x.strip() for x in inline[1:-1].split(",") if x.strip()]
+    else:
+        for ln in fm[match.end() :].splitlines():
+            if not ln.strip():
+                continue
+            if ln.startswith("  -") or ln.startswith("- "):
+                raw_items.append(ln.split("-", 1)[1].strip())
+            else:
+                break
+    cleaned: list[str] = []
+    for item in raw_items:
+        val = item.strip().strip('"').strip("'").strip("[]")
+        if val and val != "待分类":
+            cleaned.append(val)
+    return cleaned
+
+
+def upsert_frontmatter_field(note_text: str, key: str, value: str, *, quote: bool = True) -> str:
+    if not note_text.startswith("---\n"):
+        return note_text
+    end = note_text.find("\n---", 4)
+    if end == -1:
+        return note_text
+    fm = note_text[4:end]
+    body = note_text[end:]
+    escaped = value.replace('"', '\\"')
+    formatted = f'"{escaped}"' if quote else value
+    pattern = re.compile(rf"^({re.escape(key)}:\s*).*$", re.MULTILINE)
+    if pattern.search(fm):
+        new_fm = pattern.sub(rf"\1{formatted}", fm, count=1)
+    else:
+        new_fm = fm + f"\n{key}: {formatted}"
+    return "---\n" + new_fm + body
+
+
+def load_category_rules(author: str, explicit_path: str = "") -> tuple[list[tuple[str, str]], str]:
+    candidates: list[Path] = []
+    if explicit_path:
+        candidates.append(Path(explicit_path).expanduser())
+    xdg = os.environ.get("XDG_CONFIG_HOME")
+    cfg_root = (Path(xdg).expanduser() if xdg else Path.home() / ".config") / "soia-skills" / SKILL_NAME / "categories"
+    candidates.append(cfg_root / f"{author}.json")
+    for path in candidates:
+        if not path.is_file():
+            continue
+        data = json.loads(path.read_text(encoding="utf-8"))
+        rules: list[tuple[str, str]] = []
+        for entry in data.get("categories", []):
+            if isinstance(entry, dict) and entry.get("name") and entry.get("pattern"):
+                rules.append((str(entry["name"]), str(entry["pattern"])))
+        default_cat = str(data.get("default") or "其他综合")
+        return rules, default_cat
+    return [], "未分类"
+
+
+def classify_note(title: str, topics: list[str], rules: list[tuple[str, str]], default_cat: str) -> str:
+    for name, pattern in rules:
+        if re.search(pattern, title, re.IGNORECASE):
+            return name
+    if topics:
+        topics_str = " ".join(topics)
+        for name, pattern in rules:
+            if re.search(pattern, topics_str, re.IGNORECASE):
+                return name
+        if not rules:
+            return topics[0]
+    return default_cat
+
+
+def status_badge(status: str, access: str) -> str:
+    if status == "已精修":
+        return "✅ 精修"
+    if status == "已转写":
+        return "📝 已转写"
+    if status == "待转写":
+        return "⏳ 待转写"
+    if access == "收费专享" or status == "待解锁":
+        return "🔒 收费"
+    return "⬜ 未下载"
+
+
+def rebuild_creator_overview(
+    videos_root: Path,
+    author: str,
+    *,
+    username: str = "",
+    categories_json: str = "",
+    reclassify: bool = False,
+) -> dict[str, object]:
+    creator_dir = ensure_creator_bases(videos_root, author, username=username, refresh_base=True)
+    rules, default_cat = load_category_rules(author, categories_json)
+
+    records: list[dict[str, object]] = []
+    updated_notes = 0
+    for md in sorted(creator_dir.rglob("*.md")):
+        if md.name == "00_专辑总览.md" or md.name.endswith("-深度整理.md"):
+            continue
+        text = md.read_text(encoding="utf-8", errors="ignore")
+        if "视频摘抄" not in text[:500]:
+            continue
+        title = extract_frontmatter_field(text, "title") or md.stem
+        published_at = extract_frontmatter_field(text, "published_at")
+        if not published_at:
+            m_date = re.match(r"^(\d{4}-\d{2}-\d{2})", md.name)
+            published_at = m_date.group(1) if m_date else ""
+        pub_month = published_at[:7] if re.match(r"^\d{4}-\d{2}", published_at) else "未知月份"
+        access = extract_frontmatter_field(text, "access") or "免费"
+        status = extract_frontmatter_field(text, "transcribe_status") or ("待解锁" if access == "收费专享" else "未下载")
+        curated_note = extract_frontmatter_field(text, "curated_note")
+        duration_raw = extract_frontmatter_field(text, "duration_min")
+        topics = extract_frontmatter_topics(text)
+        existing_cat = extract_frontmatter_field(text, "category")
+
+        new_status = "已精修" if curated_note else status
+        if existing_cat and not reclassify and existing_cat != "未分类":
+            category = existing_cat
+        else:
+            category = classify_note(title, topics, rules, default_cat)
+
+        new_text = text
+        if extract_frontmatter_field(text, "published_month") != pub_month:
+            new_text = upsert_frontmatter_field(new_text, "published_month", pub_month, quote=True)
+        if existing_cat != category:
+            new_text = upsert_frontmatter_field(new_text, "category", category, quote=True)
+        if new_status != status:
+            new_text = upsert_frontmatter_field(new_text, "transcribe_status", new_status, quote=False)
+        if new_text != text:
+            md.write_text(new_text, encoding="utf-8")
+            updated_notes += 1
+
+        rel_no_ext = md.relative_to(creator_dir).with_suffix("").as_posix()
+        curated_rel = ""
+        if curated_note:
+            clean_cur = curated_note.strip().strip("[]").split("|", 1)[0]
+            if "/" in clean_cur:
+                curated_rel = clean_cur
+            else:
+                curated_rel = (md.parent / clean_cur).relative_to(creator_dir).as_posix()
+        records.append(
+            {
+                "title": title,
+                "rel": rel_no_ext,
+                "published_at": published_at,
+                "published_month": pub_month,
+                "year": pub_month[:4] if re.match(r"^\d{4}-", pub_month) else "其他",
+                "access": access,
+                "status": new_status,
+                "category": category,
+                "duration_min": duration_raw,
+                "curated_rel": curated_rel,
+            }
+        )
+
+    records.sort(key=lambda r: (str(r["published_at"]), str(r["rel"])), reverse=True)
+
+    # Preserve existing metadata/custom intro & trailing sections in 00_专辑总览.md if present
+    overview_path = creator_dir / "00_专辑总览.md"
+    existing_ov = overview_path.read_text(encoding="utf-8", errors="ignore") if overview_path.is_file() else ""
+    account_id = username or extract_frontmatter_field(existing_ov, "account_id")
+    media_root = extract_frontmatter_field(existing_ov, "media_root")
+    archive_root = extract_frontmatter_field(existing_ov, "archive_storage_root")
+
+    preserved_quote_lines: list[str] = []
+    for ln in existing_ov.splitlines():
+        if ln.startswith("> **平台**") or ln.startswith("> **简介**"):
+            preserved_quote_lines.append(ln)
+    if not preserved_quote_lines:
+        preserved_quote_lines = [f"> **平台**：{PLATFORM_NAME} ｜ **博主**：{author}"]
+
+    custom_tail = ""
+    m_tail = re.search(r"(^## 本地媒体与共享盘转储约定.*)", existing_ov, re.MULTILINE | re.DOTALL)
+    if m_tail:
+        custom_tail = m_tail.group(1).strip()
+
+    total = len(records)
+    curated_recs = [r for r in records if r["status"] == "已精修"]
+    transcribed_recs = [r for r in records if r["status"] == "已转写"]
+    pending_recs = [r for r in records if r["status"] == "待转写"]
+    paid_recs = [r for r in records if r["access"] == "收费专享"]
+    free_count = total - len(paid_recs)
+    undownloaded_count = sum(1 for r in records if r["status"] == "未下载")
+    date_span = f"`{records[-1]['published_at'][:10]}` 至 `{records[0]['published_at'][:10]}`" if records else "暂无"
+
+    # Group by category (preserve rule order, then count desc)
+    rule_order = {name: idx for idx, (name, _) in enumerate(rules)}
+    cat_groups: dict[str, list[dict[str, object]]] = {}
+    for rec in records:
+        cat_groups.setdefault(str(rec["category"]), []).append(rec)
+    sorted_cats = sorted(
+        cat_groups.items(),
+        key=lambda kv: (rule_order.get(kv[0], 999), -len(kv[1]), kv[0]),
+    )
+
+    # Group by year -> month desc
+    month_groups: dict[str, list[dict[str, object]]] = {}
+    for rec in records:
+        month_groups.setdefault(str(rec["published_month"]), []).append(rec)
+    sorted_months = sorted(month_groups.items(), key=lambda kv: kv[0], reverse=True)
+    years_map: dict[str, list[tuple[str, list[dict[str, object]]]]] = {}
+    for ym, items in sorted_months:
+        yr = ym[:4] if re.match(r"^\d{4}-", ym) else "其他"
+        years_map.setdefault(yr, []).append((ym, items))
+
+    lines: list[str] = [
+        "---",
+        "tags: [视频专辑, 资料库导航]",
+        f"title: {author} · 视频号专辑总览",
+        f"platform: {PLATFORM_NAME}",
+        f"author: {author}",
+        f'account_id: "{account_id}"',
+    ]
+    if media_root:
+        lines.append(f'media_root: "{media_root}"')
+    lines.extend(
+        [
+            f'archive_storage_root: "{archive_root}"',
+            f"updated: {datetime.now().strftime('%Y-%m-%d')}",
+            "---",
+            "",
+            f"# {author} · 视频号专辑",
+            "",
+            *preserved_quote_lines,
+            f"> **入库全景**：共 **{total} 条**（{date_span}；免费 **{free_count}** · 收费专享 **{len(paid_recs)}**）",
+            "",
+            "| 全部入库 | ✅ 已精修 | 📝 已转写 | ⏳ 已下载待转写 | ⬜ 仅目录未下载 | 🔒 收费待解锁 |",
+            "|:---:|:---:|:---:|:---:|:---:|:---:|",
+            f"| **{total}** | **{len(curated_recs)}** | **{len(transcribed_recs)}** | **{len(pending_recs)}** | {undownloaded_count} | {len(paid_recs)} |",
+            "",
+            "## 一、精选图文深度整理",
+            "",
+        ]
+    )
+
+    if curated_recs:
+        for r in curated_recs:
+            cur_target = str(r["curated_rel"] or r["rel"])
+            lines.append(
+                f"- `{str(r['published_at'])[:10]}` · `[{r['category']}]` [[{cur_target}|{r['title']}（图文深度整理）]]（原始逐字稿：[[{r['rel']}|原文]]）"
+            )
+    else:
+        lines.append("- （暂无已完成图文精修的视频）")
+
+    lines.extend(["", "## 二、按分类浏览", "", "| 分类 | 总计 | ✅ 精修 | ⏳ 待转写 | 🔒 收费 |", "|---|---:|---:|---:|---:|"])
+    for cat_name, items in sorted_cats:
+        c_cur = sum(1 for x in items if x["status"] == "已精修")
+        c_pend = sum(1 for x in items if x["status"] == "待转写")
+        c_paid = sum(1 for x in items if x["access"] == "收费专享")
+        lines.append(f"| **{cat_name}** | {len(items)} | {c_cur} | {c_pend} | {c_paid} |")
+    lines.append("")
+
+    for cat_name, items in sorted_cats:
+        c_cur = sum(1 for x in items if x["status"] == "已精修")
+        c_pend = sum(1 for x in items if x["status"] == "待转写")
+        c_paid = sum(1 for x in items if x["access"] == "收费专享")
+        summary_bits = [f"{len(items)} 条"]
+        if c_cur:
+            summary_bits.append(f"精修 {c_cur}")
+        if c_pend:
+            summary_bits.append(f"待转写 {c_pend}")
+        if c_paid:
+            summary_bits.append(f"收费 {c_paid}")
+        lines.append(f"> [!abstract]- 🗂️ {cat_name}（{' ｜ '.join(summary_bits)}）")
+        for x in items:
+            badge = status_badge(str(x["status"]), str(x["access"]))
+            dt = str(x["published_at"])[:10]
+            cur_suffix = f" → [[{x['curated_rel']}|图文精修]]" if x["curated_rel"] else ""
+            lines.append(f"> - `{dt}` {badge} [[{x['rel']}|{x['title']}]]{cur_suffix}")
+        lines.append("")
+
+    lines.extend(["## 三、按时间浏览", "", "| 年份 | 涵盖月份 | 总计 | ✅ 精修 | ⏳ 待转写 |", "|---|---|---:|---:|---:|"])
+    for yr in sorted(years_map.keys(), reverse=True):
+        ym_list = years_map[yr]
+        yr_items = [it for _, arr in ym_list for it in arr]
+        y_cur = sum(1 for x in yr_items if x["status"] == "已精修")
+        y_pend = sum(1 for x in yr_items if x["status"] == "待转写")
+        months_str = " · ".join(f"{ym[5:]}月({len(arr)})" for ym, arr in ym_list)
+        lines.append(f"| **{yr}** | {months_str} | {len(yr_items)} | {y_cur} | {y_pend} |")
+    lines.append("")
+
+    for yr in sorted(years_map.keys(), reverse=True):
+        lines.append(f"### {yr} 年")
+        lines.append("")
+        for ym, items in years_map[yr]:
+            m_cur = sum(1 for x in items if x["status"] == "已精修")
+            m_pend = sum(1 for x in items if x["status"] == "待转写")
+            bits = [f"{len(items)} 条"]
+            if m_cur:
+                bits.append(f"精修 {m_cur}")
+            if m_pend:
+                bits.append(f"待转写 {m_pend}")
+            lines.append(f"> [!note]- 📅 {ym}（{' ｜ '.join(bits)}）")
+            for x in items:
+                badge = status_badge(str(x["status"]), str(x["access"]))
+                dt = str(x["published_at"])[:10]
+                cur_suffix = f" → [[{x['curated_rel']}|图文精修]]" if x["curated_rel"] else ""
+                lines.append(f"> - `{dt}` {badge} `[{x['category']}]` [[{x['rel']}|{x['title']}]]{cur_suffix}")
+            lines.append("")
+
+    lines.extend(
+        [
+            "## 四、动态数据库视图",
+            "",
+            "默认展示精简的「精修与待办」视图避免长表刷屏；点击表格左上角视图切换器可一键按**分类分组 / 年月分组 / 已下载待转写 / 收费专享 / 全部回放**筛选：",
+            "",
+            f"![[{author}.base]]",
+            "",
+        ]
+    )
+
+    if custom_tail:
+        lines.append(custom_tail)
+        lines.append("")
+    else:
+        lines.extend(
+            [
+                "## 关联入口",
+                "",
+                "- 全视频馆总库：[[../../视频馆.base|视频馆.base]]",
+                "",
+            ]
+        )
+
+    overview_path.write_text("\n".join(lines), encoding="utf-8")
+    return {
+        "overview_path": str(overview_path),
+        "base_path": str(creator_dir / f"{author}.base"),
+        "total_notes": total,
+        "updated_notes": updated_notes,
+        "curated_count": len(curated_recs),
+        "pending_count": len(pending_recs),
+        "categories": {k: len(v) for k, v in sorted_cats},
+        "months_count": len(sorted_months),
+    }
 
 
 def update_frontmatter_field(note_text: str, key: str, value: str) -> str:
@@ -737,21 +1228,34 @@ def cmd_sync_catalog(args: argparse.Namespace, env: dict[str, str]) -> int:
     raw_items: list[dict[str, object]] = []
     if args.from_json:
         loaded = json.loads(Path(args.from_json).expanduser().read_text(encoding="utf-8"))
-        raw_items = loaded if isinstance(loaded, list) else loaded.get("items", loaded.get("list", []))
+        raw_items, _, _ = extract_mcp_page(loaded)
     else:
         mcp_url = env.get("WX_CHANNELS_MCP_URL", DEFAULT_MCP_URL)
         tool = "get_wxchannels_live_replays" if args.kind == "live-replays" else "get_wxchannels_feed_list"
-        resp = call_mcp_tool(mcp_url, tool, {"username": args.username})
-        raw_items = resp.get("list", resp.get("items", [])) if isinstance(resp, dict) else []
+        marker = ""
+        for _page in range(100):
+            call_args: dict[str, object] = {"username": args.username}
+            if marker:
+                call_args["next_marker"] = marker
+            resp = call_mcp_tool(mcp_url, tool, call_args)
+            page_items, next_marker, cont = extract_mcp_page(resp)
+            raw_items.extend(page_items)
+            if args.limit > 0 and len(raw_items) >= args.limit:
+                break
+            if not cont or not next_marker or next_marker == marker:
+                break
+            marker = next_marker
 
     creator_dir = ensure_creator_bases(videos_root, args.author, username=args.username)
     existing_ids = find_existing_external_ids(creator_dir)
+    rules, default_cat = load_category_rules(args.author, getattr(args, "categories_json", ""))
     default_kind = "直播回放" if args.kind == "live-replays" else "短视频"
 
+    selected = raw_items if args.limit <= 0 else raw_items[: args.limit]
     created: list[str] = []
     skipped = 0
     paid_locked = 0
-    for raw in raw_items[: args.limit]:
+    for raw in selected:
         if not isinstance(raw, dict):
             continue
         item = normalize_catalog_item(raw, default_kind)
@@ -764,14 +1268,26 @@ def cmd_sync_catalog(args: argparse.Namespace, env: dict[str, str]) -> int:
         date_prefix = pub[:10] if re.match(r"^\d{4}-\d{2}-\d{2}", pub) else datetime.now().strftime("%Y-%m-%d")
         note_dir = creator_dir / date_prefix[:4] / date_prefix[5:7]
         note_dir.mkdir(parents=True, exist_ok=True)
-        note_path = note_dir / f"{date_prefix}-视频号-{sanitize_filename(str(item['title']))}.md"
+        base_stem = f"{date_prefix}-视频号-{sanitize_filename(str(item['title']))}"
+        note_path = note_dir / f"{base_stem}.md"
         if note_path.exists():
-            skipped += 1
-            continue
-        note_path.write_text(render_skeleton_note(args.author, item), encoding="utf-8")
+            if item["external_id"]:
+                note_path = note_dir / f"{base_stem}-{str(item['external_id'])[-6:]}.md"
+            if note_path.exists():
+                skipped += 1
+                continue
+        cat = classify_note(str(item["title"]), [], rules, default_cat)
+        note_path.write_text(render_skeleton_note(args.author, item, category=cat), encoding="utf-8")
         created.append(note_path.name)
         if item["external_id"]:
             existing_ids.add(str(item["external_id"]))
+
+    overview_stats = rebuild_creator_overview(
+        videos_root,
+        args.author,
+        username=args.username,
+        categories_json=getattr(args, "categories_json", ""),
+    )
 
     print(
         json.dumps(
@@ -783,11 +1299,31 @@ def cmd_sync_catalog(args: argparse.Namespace, env: dict[str, str]) -> int:
                 "skipped_count": skipped,
                 "paid_locked_count": paid_locked,
                 "created_notes": created,
+                "overview": overview_stats,
             },
             ensure_ascii=False,
             indent=2,
         )
     )
+    return 0
+
+
+def cmd_rebuild_overview(args: argparse.Namespace, env: dict[str, str]) -> int:
+    vault_raw = args.vault or env.get("OBSIDIAN_VAULT")
+    if not vault_raw:
+        print(json.dumps({"ok": False, "error": "missing_vault_path"}), file=sys.stderr)
+        return 1
+    vault = Path(vault_raw).expanduser().resolve()
+    videos_rel = args.videos_dir or env.get("OBSIDIAN_VIDEOS", DEFAULT_VIDEOS_DIR)
+    videos_root = vault / videos_rel
+    stats = rebuild_creator_overview(
+        videos_root,
+        args.author,
+        username=args.username,
+        categories_json=args.categories_json,
+        reclassify=bool(args.reclassify),
+    )
+    print(json.dumps({"checked_at": now_rfc3339(), "ok": True, "author": args.author, **stats}, ensure_ascii=False, indent=2))
     return 0
 
 
@@ -914,10 +1450,19 @@ def build_parser() -> argparse.ArgumentParser:
     p_sync.add_argument("--author", required=True)
     p_sync.add_argument("--username", default="")
     p_sync.add_argument("--kind", choices=("live-replays", "feeds"), default="live-replays")
-    p_sync.add_argument("--limit", type=int, default=10)
+    p_sync.add_argument("--limit", type=int, default=10, help="Max items to sync (0 = all pages).")
     p_sync.add_argument("--from-json", default="")
     p_sync.add_argument("--vault", default="")
     p_sync.add_argument("--videos-dir", default="")
+    p_sync.add_argument("--categories-json", default="")
+
+    p_ov = sub.add_parser("rebuild-overview", help="Rebuild time & category 00_专辑总览.md and multi-view .base.")
+    p_ov.add_argument("--author", required=True)
+    p_ov.add_argument("--username", default="")
+    p_ov.add_argument("--vault", default="")
+    p_ov.add_argument("--videos-dir", default="")
+    p_ov.add_argument("--categories-json", default="")
+    p_ov.add_argument("--reclassify", action="store_true", help="Re-run category rules even if category is already set.")
 
     p_ing = sub.add_parser("ingest-downloads", help="Normalize completed WeChat UI MP4s while ignoring .part files.")
     p_ing.add_argument("--author", default="")
@@ -942,6 +1487,8 @@ def main() -> int:
         return cmd_stop()
     if args.command == "sync-catalog":
         return cmd_sync_catalog(args, env)
+    if args.command == "rebuild-overview":
+        return cmd_rebuild_overview(args, env)
     if args.command == "ingest-downloads":
         return cmd_ingest_downloads(args, env)
     return 1

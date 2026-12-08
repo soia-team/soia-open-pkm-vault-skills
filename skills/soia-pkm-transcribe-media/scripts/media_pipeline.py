@@ -302,12 +302,14 @@ def call_local_llm_draft(
     *,
     timeout: float = 240.0,
 ) -> tuple[str, str, list[str]]:
-    """Ask local OpenAI-compatible LLM for a neutral draft summary, timeline, and topics."""
+    """Ask local OpenAI-compatible LLM for a neutral draft summary, 5-8 chapter timeline, and topics."""
     prompt = (
-        "你是客观的知识库整理助手。请严格基于以下带时间戳逐字稿，返回 JSON 对象（不要加 Markdown 代码围栏），"
+        "你是客观的知识库整理助手。请严格基于以下带时间戳逐字稿，返回合法 JSON 对象（不要加 Markdown 代码围栏），"
         "字段包括：\n"
-        '1. "summary": 2-3 句中性客观摘要，说明主播核心议题与主要论点；\n'
-        '2. "outline_markdown": 按主题分段的时间轴要点（使用 `### [MM:SS] 主题` 与 `- 要点`，始终使用第三人称“主播称/认为/提到”，不编造逐字稿外数据）；\n'
+        '1. "summary": 2-4 句中性客观摘要，说明主播核心议题与主要论点；\n'
+        '2. "outline_markdown": 必须将全篇聚类合并为 5 到 8 个主题章节（严禁按 1 分钟分片逐条罗列），'
+        '每章使用 `### [起始MM:SS-结束MM:SS] 主题标题`，下挂 2-5 条 `- 要点`，保留关键数字与专名，'
+        '始终使用第三人称“主播称/认为/提到”，不编造逐字稿外数据；\n'
         '3. "topics": 3-5 个简短中文主题词数组。\n\n'
         f"标题：{title}\n博主：{author}\n\n逐字稿：\n{transcript_md[:60000]}"
     )
@@ -315,8 +317,9 @@ def call_local_llm_draft(
         {
             "model": model,
             "temperature": 0.2,
+            "chat_template_kwargs": {"enable_thinking": False},
             "messages": [
-                {"role": "system", "content": "严格只返回合法 JSON，绝不编造逐字稿之外的事实。"},
+                {"role": "system", "content": "严格只返回合法 JSON，禁止输出思考过程，绝不编造逐字稿之外的事实。"},
                 {"role": "user", "content": prompt},
             ],
         },
@@ -331,7 +334,8 @@ def call_local_llm_draft(
     )
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         data = json.loads(resp.read().decode("utf-8"))
-    raw = data["choices"][0]["message"]["content"].strip()
+    raw = str(data["choices"][0]["message"].get("content") or "").strip()
+    raw = re.sub(r"^<think>.*?</think>\s*", "", raw, flags=re.DOTALL).strip()
     raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.DOTALL).strip()
     parsed = json.loads(raw)
     summary = str(parsed.get("summary", "")).strip()
@@ -504,11 +508,22 @@ def render_raw_note(
     outline_md: str,
     transcript_md: str,
     topics: list[str],
+    price_wecoin: int = 0,
+    category: str = "",
+    published_month: str = "",
+    curated_note: str = "",
+    people: list[str] | None = None,
 ) -> str:
     topics_yaml = "\n".join(f'  - "[[{t}]]"' for t in topics) if topics else '  - "[[待分类]]"'
+    people_list = people if people else [f"[[{author}]]"]
+    people_yaml = "\n".join(f'  - "{p}"' for p in people_list)
+    pub_month = published_month or (published_at[:7] if re.match(r"^\d{4}-\d{2}", published_at) else "")
     mp4_mb = round(media_path.stat().st_size / (1024 * 1024), 1) if media_path.is_file() else 0.0
     mp3_mb = round(audio_path.stat().st_size / (1024 * 1024), 1) if audio_path.is_file() else 0.0
     safe_title = title.replace('"', '\\"')
+    safe_cat = category.replace('"', '\\"')
+    safe_curated = curated_note.replace('"', '\\"')
+    status = "已精修" if curated_note else "已转写"
     lines = [
         "---",
         "tags: [视频摘抄]",
@@ -518,16 +533,19 @@ def render_raw_note(
         f"author: {author}",
         "content_kind: 视频转写",
         f"access: {access}",
-        "transcribe_status: 已转写",
+        f"price_wecoin: {price_wecoin}",
+        f"transcribe_status: {status}",
+        f'category: "{safe_cat}"',
         f'external_id: "{external_id}"',
         f'url: "{url}"',
         f"published_at: {published_at}",
+        f'published_month: "{pub_month}"',
         f"captured_at: {now_stamp()}",
         f"duration_min: {duration_min:.1f}",
         "language: zh",
         f'asr_model: "{asr_model}"',
         f'llm_model: "{llm_model}"',
-        'curated_note: ""',
+        f'curated_note: "{safe_curated}"',
         f'media_local_path: "{media_path}"',
         f'audio_local_path: "{audio_path}"',
         'archive_storage_path: ""',
@@ -535,7 +553,7 @@ def render_raw_note(
         "topics:",
         topics_yaml,
         "people:",
-        f'  - "[[{author}]]"',
+        people_yaml,
         "content_complete: true",
         "---",
         "",
@@ -605,6 +623,51 @@ def extract_frontmatter_field(note_text: str, key: str) -> str:
     if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in {"'", '"'}:
         return raw[1:-1]
     return raw
+
+
+def extract_frontmatter_list(note_text: str, key: str) -> list[str]:
+    if not note_text.startswith("---\n"):
+        return []
+    end = note_text.find("\n---", 4)
+    fm = note_text[4:end] if end != -1 else note_text
+    match = re.search(rf"^{re.escape(key)}:[ \t]*(.*)$", fm, re.MULTILINE)
+    if not match:
+        return []
+    inline = match.group(1).strip()
+    if inline.startswith("[") and inline.endswith("]"):
+        inner = inline[1:-1].strip()
+        if not inner:
+            return []
+        return [item.strip().strip('"').strip("'") for item in inner.split(",") if item.strip()]
+    items: list[str] = []
+    tail = fm[match.end() :].splitlines()
+    for ln in tail:
+        if not ln.strip():
+            continue
+        if ln.startswith("  -") or ln.startswith("- "):
+            val = ln.split("-", 1)[1].strip().strip('"').strip("'")
+            if val:
+                items.append(val)
+        else:
+            break
+    return items
+
+
+def merge_skeleton_metadata(existing_text: str, defaults: dict[str, object]) -> dict[str, object]:
+    """Preserve non-empty skeleton frontmatter fields when transcribing an existing catalog note."""
+    merged = dict(defaults)
+    for field in ("url", "external_id", "published_at", "published_month", "access", "category", "curated_note"):
+        if not merged.get(field):
+            existing_val = extract_frontmatter_field(existing_text, field)
+            if existing_val:
+                merged[field] = existing_val
+    raw_price = extract_frontmatter_field(existing_text, "price_wecoin")
+    if raw_price.isdigit():
+        merged["price_wecoin"] = int(raw_price)
+    existing_people = extract_frontmatter_list(existing_text, "people")
+    if existing_people:
+        merged["people"] = existing_people
+    return merged
 
 
 def cmd_doctor(args: argparse.Namespace, env: dict[str, str], config_file: Path | None) -> int:
@@ -802,15 +865,28 @@ def cmd_transcribe(args: argparse.Namespace, env: dict[str, str]) -> int:
         note_dir = videos_root / args.platform / args.author / yyyy / mm
         note_dir.mkdir(parents=True, exist_ok=True)
         note_path = note_dir / f"{date_prefix}-{platform_short}-{sanitize_filename(title)}.md"
+        meta: dict[str, object] = {
+            "url": args.url,
+            "external_id": args.external_id,
+            "published_at": pub,
+            "published_month": f"{yyyy}-{mm}",
+            "access": args.access,
+            "price_wecoin": 0,
+            "category": "",
+            "curated_note": "",
+            "people": None,
+        }
+        if note_path.is_file():
+            meta = merge_skeleton_metadata(note_path.read_text(encoding="utf-8", errors="ignore"), meta)
         note_content = render_raw_note(
             title=title,
             platform=args.platform,
             author=args.author,
-            published_at=pub,
+            published_at=str(meta["published_at"]),
             duration_min=duration / 60.0,
-            url=args.url,
-            external_id=args.external_id,
-            access=args.access,
+            url=str(meta["url"]),
+            external_id=str(meta["external_id"]),
+            access=str(meta["access"]),
             asr_model=asr_model,
             llm_model=used_llm,
             media_path=media,
@@ -820,6 +896,11 @@ def cmd_transcribe(args: argparse.Namespace, env: dict[str, str]) -> int:
             outline_md=outline_md,
             transcript_md=transcript_md,
             topics=topics,
+            price_wecoin=int(meta["price_wecoin"]),
+            category=str(meta["category"]),
+            published_month=str(meta["published_month"]),
+            curated_note=str(meta["curated_note"]),
+            people=meta["people"] if isinstance(meta["people"], list) else None,
         )
         note_path.write_text(note_content, encoding="utf-8")
 
