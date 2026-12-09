@@ -5,9 +5,9 @@ dependencies:
   optional:
     - soia-pkm-transcribe-media
     - soia-pkm-maintain-vault-health
-version: 1.3.0
+version: 1.4.0
 created_at: 2026-12-08 14:40:00
-updated_at: 2026-12-08 18:05:00
+updated_at: 2026-12-09 08:35:00
 created_by: gemini-4-hydrogen
 updated_by: gemini-4-hydrogen
 ---
@@ -25,6 +25,7 @@ updated_by: gemini-4-hydrogen
 | 任何新 Agent 一键查明三服务状态 | `doctor` 统一探测 `en0_direct_proxy(2024)`、`wx_video_download(2022/2023)`、WeChat MCP 与 `omlx(21005)` 及下载队列 | 结构化 JSON 体检报告（含 `checked_at`、端口、PID、`.mp4`/`.part` 列表） |
 | 在不改动系统全局网络的前提下启停下载服务 | `start` / `stop` 托管启动并按 PID+命令行精准停止（绝不按进程名/端口误杀其他会话） | PID 状态文件路径、监听端口、日志文件位置 |
 | 拉取某视频号博主的专辑目录与回放列表 | 调用本地 MCP 全量分页拉取公开元数据，过滤签名 CDN 直链，写入骨架笔记，并按时间与主题分类生成折叠专辑总览与多视图 `.base` | 分层 `00_专辑总览.md` 与 `.base`（默认首视图聚焦精修与待办，另附按分类/按年月/全量视图） |
+| 批量校验并排队下载下一批免费回放 | `download-batch` 自动识别并跳过收费/不可公开项（绝不绕过付费墙），回填干净分享链与互动快照后通过本地 MCP 排队下载 | 队列任务 ID、已跳过收费项清单与 `download-status` 实时进度（脱敏无签名直链） |
 | 归位微信里刚下载好的 MP4 并触发转写精修 | `ingest-downloads` 跳过正在下载的 `.part`，把完成的 `<博主>_<标题>_<spec>.mp4` 归位并输出待转写清单 | 归位后的本地 MP4 路径与衔接 `soia-pkm-transcribe-media` 的下一步命令 |
 
 ### 客户如何使用
@@ -32,6 +33,7 @@ updated_by: gemini-4-hydrogen
 - 「帮我体检微信视频号和本地转写服务的状态（`doctor`）」
 - 「启动视频号本地下载与物理网卡直连服务，全量同步博主 `<博主名>` 的直播回放目录」
 - 「按时间和分类重新整理 `<博主名>` 的 `00_专辑总览.md` 和 `.base` 视图（`rebuild-overview`）」
+- 「帮我按每批 5 条排队下载 `<博主名>` 尚未下载的免费回放并查看进度（`download-batch` / `download-status`）」
 - 「我刚在微信里点下载了几个视频，帮我归位并转写成原始明细 + 图文并茂深度整理稿」
 - 「下载完成了，帮我精准停掉刚才启动的后台服务（`stop`）」
 
@@ -64,7 +66,7 @@ updated_by: gemini-4-hydrogen
 任何 Agent 接手时先跑 `doctor`，一目了然掌握三服务状态与当前下载队列（架构与物理网卡防回环原理见 [references/service-topology.md](references/service-topology.md)）：
 
 ```bash
-python3 scripts/wx_channels_ctl.py doctor --json
+python3 scripts/wx_channels_ctl.py doctor --json   # 亦支持别名 status
 python3 scripts/wx_channels_ctl.py start --json
 # 下载完成后精准停服（仅停本技能记录的 PID）
 python3 scripts/wx_channels_ctl.py stop --json
@@ -93,11 +95,23 @@ python3 scripts/wx_channels_ctl.py rebuild-overview \
 - 未购买的收费粉丝专享回放仅建目录卡，标记 `access: 收费专享`、`transcribe_status: 待解锁`，**绝不绕过付费限制**。
 - `rebuild-overview` 为每条明细回填 `published_month`（`YYYY-MM`）与 `category`（尊重已有手动分类，支持可选 `--categories-json` 或同目录 `.album_categories.json` 自定义规则），生成带状态看板、按分类默认折叠目录、按年月默认折叠目录的 `00_专辑总览.md`，并刷新 `<博主>.base`（默认首视图「精修与待办」轻量秒开，另设「按分类分组」「按年月分组」「已精修图文」「已下载待转写」「收费粉丝专享」「全部回放」视图）。
 
-### 3. 归位微信 UI 下载的视频并衔接转写精修
+### 3. 批量排队下载免费回放与归位转写
 
-用户在微信视频号客户端点击注入的「下载」按钮后，文件会先写成 `<id>_<spec>.part`，完成后重命名为 `<博主>_<标题>_<spec>.mp4`。运行：
+除了在微信视频号客户端手动点击「下载」按钮外，还可通过本地 MCP 按批自动校验并排队下载目录中尚未下载的**免费**回放（严禁绕过付费墙：遇无公开分享链或付费标记自动标为 `收费专享 / 待解锁` 并跳过）：
 
 ```bash
+# 按批排队下载下一批 5 条免费回放（默认优先 compact 规格 xWT111，可加 --wait 等完后接力归位）
+python3 scripts/wx_channels_ctl.py download-batch \
+  --author "<creator-name>" \
+  --vault <vault-path> \
+  --videos-dir "<videos-rel-dir>" \
+  --batch-size 5 \
+  [--spec xWT111] [--oldest-first] [--dry-run] [--wait]
+
+# 查看当前下载队列实时进度（自动脱敏签名直链）
+python3 scripts/wx_channels_ctl.py download-status --limit 10
+
+# 归位所有已完成 MP4（跳过 .part 文件）并回填对应骨架笔记
 python3 scripts/wx_channels_ctl.py ingest-downloads \
   --author "<creator-name>" \
   --vault <vault-path> \
@@ -105,8 +119,9 @@ python3 scripts/wx_channels_ctl.py ingest-downloads \
   [--dry-run]
 ```
 
-- 自动跳过仍在写入中的 `.part` 文件；将已完成的 `.mp4` 校验 `ftyp` 头后归位至 `<download_dir>/微信视频号/<博主>/<YYYY-MM-DD>-<标题>.mp4`，并回填对应骨架笔记的 `media_local_path`。
-- 随后交由 `soia-pkm-transcribe-media` 执行：**本地 `Qwen3-ASR` 逐字转写 → 线上强模型终审校勘 → 图文并茂深度整理稿与高清信息图验收 → 可选 `--archive-to` NAS 转储**。
+- `download-batch` 通过 `get_wxchannels_video_share_url` 与 `get_wxchannels_video_profile` 核验免费状态，顺带回填干净的 `https://weixin.qq.com/sph/...` 公开分享链、时长与互动快照，再调用 `download_wxchannels_video` 原生下载解密。
+- `ingest-downloads` 自动跳过仍在写入中的 `.part` 文件以及 `*-深度整理.md` / `*-配音稿.md`；将已完成的 `.mp4` 校验 `ftyp` 头后归位至 `<download_dir>/微信视频号/<博主>/<YYYY-MM-DD>-<标题>.mp4`，并回填对应骨架笔记的 `media_local_path`。
+- 随后交由 `soia-pkm-transcribe-media` 执行：**本地 `Qwen3-ASR` 逐字转写 → 线上强模型终审校勘 → 图文并茂深度整理稿与纯净二次配音稿验收 → 可选 `--archive-to` NAS 转储**。
 
 ## 验证与前向测试
 

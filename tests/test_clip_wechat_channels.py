@@ -326,6 +326,96 @@ class ClipWeChatChannelsTests(unittest.TestCase):
             self.assertIn(f"[[{expected_rel}|", overview2)
             self.assertIn(f"[[{expected_vo_rel}|二次配音稿]]", overview2)
 
+    def test_download_batch_skips_locked_backfills_share_url_and_never_matches_voiceover(self) -> None:
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            vault = root / "vault"
+            dl_dir = root / "downloads"
+            dl_dir.mkdir()
+            month_dir = vault / "Videos" / "微信视频号" / "测试博主" / "2026" / "11"
+            cur_dir = month_dir / "深度整理"
+            cur_dir.mkdir(parents=True)
+
+            locked_note = month_dir / "2026-11-28-视频号-隐性收费专场.md"
+            locked_note.write_text(
+                '---\ntitle: "隐性收费专场"\naccess: 免费\ntranscribe_status: 未下载\nexternal_id: "9001"\nurl: ""\npublished_at: 2026-11-28 23:30\nduration_min: 0.0\n---\n\n> [!source]- 来源与媒体\n> - 发布时间：2026-11-28 23:30 ｜ 时长：0.0 分钟 ｜ 权限：免费\n> - 原链接：未提供\n',
+                encoding="utf-8",
+            )
+            free_note = month_dir / "2026-11-28-视频号-免费公开专场.md"
+            free_note.write_text(
+                '---\ntitle: "免费公开专场"\naccess: 免费\ntranscribe_status: 未下载\nexternal_id: "9002"\nurl: ""\npublished_at: 2026-11-28 22:00\nduration_min: 0.0\n---\n\n> [!source]- 来源与媒体\n> - 发布时间：2026-11-28 22:00 ｜ 时长：0.0 分钟 ｜ 权限：免费\n> - 原链接：未提供\n',
+                encoding="utf-8",
+            )
+            # Voiceover script with overlapping title must never be matched as raw skeleton
+            (cur_dir / "2026-11-28-视频号-免费公开专场-配音稿.md").write_text("---\ntags: [视频配音稿]\n---\n", encoding="utf-8")
+            creator_dir = vault / "Videos" / "微信视频号" / "测试博主"
+            matched = ctl.find_matching_skeleton_note(creator_dir, "免费公开专场")
+            self.assertEqual(matched, free_note)
+
+            def fake_mcp(_url: str, tool_name: str, arguments: dict[str, object], timeout: float = 15.0) -> dict[str, object]:
+                if tool_name == "get_wxchannels_video_share_url":
+                    if arguments.get("oid") == "9001":
+                        return {"data": {"urlList": []}}
+                    return {"data": {"feedH5Url": "https://weixin.qq.com/sph/FreeDemo9002"}}
+                if tool_name == "get_wxchannels_video_profile":
+                    return {
+                        "data": {
+                            "object": {
+                                "objectDesc": {"media": [{"videoPlayLen": 3600, "spec": [{"fileFormat": "xWT111"}]}]},
+                                "liveInfo": {},
+                                "likeCount": 5,
+                                "forwardCount": 9,
+                                "favCount": 12,
+                                "commentCount": 3,
+                            }
+                        }
+                    }
+                if tool_name == "download_wxchannels_video":
+                    return {"created": True, "ids": [42], "skipped": False, "task": {"id": 42}}
+                raise AssertionError(f"unexpected MCP call: {tool_name}")
+
+            import argparse, io
+            from contextlib import redirect_stdout
+
+            ns = argparse.Namespace(
+                author="测试博主",
+                vault=str(vault),
+                videos_dir="Videos",
+                download_dir=str(dl_dir),
+                batch_size=5,
+                spec="xWT111",
+                oldest_first=False,
+                no_mark_unavailable=False,
+                wait=False,
+                wait_timeout=60,
+                poll_interval=2,
+                dry_run=False,
+            )
+            buf = io.StringIO()
+            with mock.patch.object(ctl, "call_mcp_tool", side_effect=fake_mcp):
+                with redirect_stdout(buf):
+                    rc = ctl.cmd_download_batch(ns, {})
+            self.assertEqual(rc, 0)
+            out = json.loads(buf.getvalue())
+            self.assertEqual(out["queued_count"], 1)
+            self.assertEqual(out["queued"][0]["task_id"], 42)
+            self.assertEqual(out["locked_or_unavailable_count"], 1)
+
+            locked_after = locked_note.read_text(encoding="utf-8")
+            self.assertIn("access: 收费专享", locked_after)
+            self.assertIn("transcribe_status: 待解锁", locked_after)
+
+            free_after = free_note.read_text(encoding="utf-8")
+            self.assertIn('url: "https://weixin.qq.com/sph/FreeDemo9002"', free_after)
+            self.assertIn("duration_min: 60.0", free_after)
+            self.assertIn("赞 5 ｜ 转发 9 ｜ 收藏 12 ｜ 评论 3", free_after)
+
+            # Verify parser accepts status alias for doctor
+            parsed = ctl.build_parser().parse_args(["status", "--json"])
+            self.assertEqual(parsed.command, "status")
+
     def test_video_skills_contain_no_restricted_network_brand_terms(self) -> None:
         import re
 

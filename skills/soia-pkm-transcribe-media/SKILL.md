@@ -6,9 +6,9 @@ dependencies:
     - soia-pkm-transform-article-visual
     - soia-pkm-transform-article-notebooklm
     - soia-pkm-maintain-vault-health
-version: 1.3.0
+version: 1.4.0
 created_at: 2026-12-08 14:40:00
-updated_at: 2026-12-08 18:05:00
+updated_at: 2026-12-09 08:35:00
 created_by: gemini-4-hydrogen
 updated_by: gemini-4-hydrogen
 ---
@@ -85,7 +85,7 @@ python3 scripts/media_pipeline.py transcribe \
   [--with-local-draft]
 ```
 
-- 自动完成：`ffprobe` 时长探测 → 抽取 16kHz 单声道 MP3（与原视频同目录保留）→ `silencedetect` 静音感知切块（~60s/块）→ 调用 `/v1/audio/transcriptions` 逐块转写并落 JSONL 断点 → 可选调用本地 LLM 产初版粗纲 → 写入原始明细笔记（含 `> [!source]-`、`## 摘要`、`## 核心观点与时间轴`、`## 原始逐字稿`、`## 我的看法` 留空、`## 关联`）并补齐专辑 `.base`。
+- 自动完成：`ffprobe` 时长探测 → 抽取 16kHz 单声道 MP3（与原视频同目录保留）→ `silencedetect` 静音感知切块（~60s/块）→ 调用 `/v1/audio/transcriptions` 逐块转写（自动折叠嘈杂音频触发的 ≥5 次解码器重复幻觉循环并记录 `asr_repetition_collapsed`）并落 JSONL 断点 → 可选调用本地 LLM 产初版粗纲 → 写入原始明细笔记（含 `> [!source]-`、`## 摘要`、`## 核心观点与时间轴`、`## 原始逐字稿`、`## 我的看法` 留空、`## 关联`）并补齐专辑 `.base`。
 
 ### 第 2 段：线上强模型终审校勘与图文并茂深度整理
 
@@ -101,6 +101,8 @@ python3 scripts/media_pipeline.py transcribe \
 python3 scripts/render_curated_visuals.py --spec <spec.json> --out-dir <album-dir>/_配图/<slug>
 # 必跑：仅拦截过程口水话、图放错章节、代写观点等硬伤，样式建议仅作 warnings
 python3 scripts/media_pipeline.py lint-curated --note <curated-note.md> --json
+# 若产出二次配音稿：必跑口播纯净度检查并自动同步实测汉字数与语速时长
+python3 scripts/media_pipeline.py lint-voiceover --note <voiceover-note.md> --fix-count --json
 ```
 
 ### 第 3 段：视频馆 5 段入库与可选 NAS 转储

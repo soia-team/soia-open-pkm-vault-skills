@@ -293,6 +293,51 @@ def post_audio_chunk(
     return str(payload.get("text", "")).strip()
 
 
+def sanitize_asr_repetition_loop(
+    text: str,
+    *,
+    min_unit_len: int = 4,
+    max_unit_len: int = 60,
+    min_repeats: int = 5,
+) -> tuple[str, int]:
+    """Collapse degenerate ASR decoder repetition loops (>=5 consecutive repeats of a 4-60 char phrase).
+
+    Requires >=3 distinct CJK/alphanumeric characters inside the repeated phrase so natural fillers
+    like '哈哈哈哈哈哈' or '对对对，对对对，' are preserved verbatim.
+    """
+    n = len(text)
+    if n < min_unit_len * min_repeats:
+        return text, 0
+    out: list[str] = []
+    i = 0
+    collapsed_repeats = 0
+    while i < n:
+        max_len = min(max_unit_len, (n - i) // min_repeats)
+        matched = False
+        if max_len >= min_unit_len:
+            c0 = text[i]
+            c1 = text[i + 1]
+            for unit_len in range(min_unit_len, max_len + 1):
+                if text[i + unit_len] != c0 or text[i + unit_len + 1] != c1:
+                    continue
+                unit = text[i : i + unit_len]
+                k = 1
+                while i + (k + 1) * unit_len <= n and text.startswith(unit, i + k * unit_len):
+                    k += 1
+                if k >= min_repeats:
+                    distinct = set(re.findall(r"[A-Za-z0-9\u4e00-\u9fff]", unit))
+                    if len(distinct) >= 3:
+                        out.append(unit)
+                        collapsed_repeats += k - 1
+                        i += k * unit_len
+                        matched = True
+                        break
+        if not matched:
+            out.append(text[i])
+            i += 1
+    return "".join(out), collapsed_repeats
+
+
 def call_local_llm_draft(
     base_url: str,
     model: str,
@@ -905,8 +950,16 @@ def cmd_transcribe(args: argparse.Namespace, env: dict[str, str]) -> int:
                 str(seg_path),
             ]
             subprocess.run(seg_cmd, capture_output=True, check=True)
-            text = post_audio_chunk(base_url, asr_model, seg_path, language=args.language)
-            row = {"index": idx, "start": round(start_sec, 2), "end": round(end_sec, 2), "text": text}
+            raw_text = post_audio_chunk(base_url, asr_model, seg_path, language=args.language)
+            text, dropped_repeats = sanitize_asr_repetition_loop(raw_text)
+            row: dict[str, object] = {
+                "index": idx,
+                "start": round(start_sec, 2),
+                "end": round(end_sec, 2),
+                "text": text,
+            }
+            if dropped_repeats > 0:
+                row["collapsed_repeats"] = dropped_repeats
             with checkpoint.open("a", encoding="utf-8") as handle:
                 handle.write(json.dumps(row, ensure_ascii=False) + "\n")
             done_chunks[idx] = row
@@ -966,6 +1019,7 @@ def cmd_transcribe(args: argparse.Namespace, env: dict[str, str]) -> int:
                 "ok": True,
                 "chunks": len(ordered),
                 "chars": sum(len(str(r.get("text", ""))) for r in ordered),
+                "asr_repetition_collapsed": sum(int(r.get("collapsed_repeats", 0) or 0) for r in ordered),
                 "elapsed_sec": elapsed,
                 "duration_min": round(duration / 60.0, 1),
                 "media_sha256": digest,
@@ -1099,6 +1153,140 @@ def lint_curated_document(note_text: str, html_texts: list[tuple[str, str]] | No
         "warning_count": len(warnings),
         "warnings": warnings,
     }
+
+
+VOICEOVER_FORBIDDEN_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("markdown_bold_or_highlight", re.compile(r"\*\*|==")),
+    ("markdown_table_pipe", re.compile(r"\|")),
+    ("arrow_symbol", re.compile(r"[→←⇒⇐]")),
+    ("timestamp_token", re.compile(r"\[(?:\d{2}:)?\d{2}:\d{2}\]")),
+    ("wikilink_syntax", re.compile(r"\[\[|\]\]")),
+    ("raw_url", re.compile(r"https?://\S+")),
+    ("process_meta_asr_model", CURATED_FORBIDDEN_PATTERNS[0][1]),
+)
+
+
+def extract_voiceover_spoken_body(note_text: str) -> tuple[str, int]:
+    """Extract spoken prose under the top-level `## 配音正文` heading (ignoring callout references)."""
+    body = strip_frontmatter_for_lint(note_text)
+    heading_match = re.search(r"^##\s+配音正文\s*$", body, re.MULTILINE)
+    if not heading_match:
+        return "", 0
+    start_line = body[: heading_match.end()].count("\n") + 1
+    after = body[heading_match.end() :]
+    tail_match = re.search(r"^##\s+(?:关联|我的看法)\s*$", after, re.MULTILINE)
+    section = after[: tail_match.start()] if tail_match else after
+    return section, start_line
+
+
+def measure_voiceover_cjk(section: str) -> tuple[int, float, float]:
+    spoken_lines = [
+        ln for ln in section.splitlines() if ln.strip() and not ln.strip().startswith("#") and ln.strip() != "---"
+    ]
+    cjk_count = len(re.findall(r"[\u4e00-\u9fff]", "\n".join(spoken_lines)))
+    return cjk_count, round(cjk_count / 240.0, 1), round(cjk_count / 220.0, 1)
+
+
+def sync_voiceover_char_count(note_text: str) -> tuple[str, int, float, float]:
+    section, _ = extract_voiceover_spoken_body(note_text)
+    cjk, lo, hi = measure_voiceover_cjk(section)
+    updated = note_text.replace("__CHAR_COUNT__", f"{cjk:,}").replace("__MIN_RANGE__", f"{lo:.1f}–{hi:.1f}")
+    updated = re.sub(
+        r"正文实测\s*\*\*[0-9,]+\s*汉字\*\*；按\s*220[–-]240\s*字/分钟测算成片约\s*\*\*[0-9.]+[–-][0-9.]+\s*分钟\*\*",
+        f"正文实测 **{cjk:,} 汉字**；按 220–240 字/分钟测算成片约 **{lo:.1f}–{hi:.1f} 分钟**",
+        updated,
+        count=1,
+    )
+    return updated, cjk, lo, hi
+
+
+def lint_voiceover_document(note_text: str) -> dict[str, object]:
+    """Validate pure spoken-prose voiceover script and exact CJK character count."""
+    violations: list[dict[str, object]] = []
+    warnings: list[dict[str, object]] = []
+
+    tags = extract_frontmatter_list(note_text, "tags")
+    if "视频配音稿" not in tags:
+        violations.append({"source": "frontmatter", "line": 0, "rule": "missing_voiceover_tag", "matched": "tags missing 视频配音稿"})
+    if not extract_frontmatter_field(note_text, "source_note"):
+        warnings.append({"source": "frontmatter", "line": 0, "rule": "missing_source_note_link", "matched": "source_note empty"})
+    if not extract_frontmatter_field(note_text, "curated_note"):
+        warnings.append({"source": "frontmatter", "line": 0, "rule": "missing_curated_note_link", "matched": "curated_note empty"})
+
+    section, start_line = extract_voiceover_spoken_body(note_text)
+    if not section.strip():
+        violations.append({"source": "note", "line": 0, "rule": "missing_voiceover_body", "matched": "## 配音正文 section missing or empty"})
+        return {
+            "checked_at": now_rfc3339(),
+            "ok": False,
+            "cjk_chars": 0,
+            "estimated_min_range": "0.0–0.0",
+            "violation_count": len(violations),
+            "violations": violations,
+            "warning_count": len(warnings),
+            "warnings": warnings,
+        }
+
+    for offset, line in enumerate(section.splitlines(), start=1):
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#") or stripped == "---":
+            continue
+        for rule_id, pattern in VOICEOVER_FORBIDDEN_PATTERNS:
+            match = pattern.search(line)
+            if match:
+                violations.append(
+                    {
+                        "source": "note",
+                        "line": start_line + offset,
+                        "rule": rule_id,
+                        "matched": match.group(0),
+                    }
+                )
+
+    cjk, lo, hi = measure_voiceover_cjk(section)
+    stated_match = re.search(r"正文实测\s*\*\*([0-9,]+)\s*汉字\*\*", note_text)
+    stated_chars = int(stated_match.group(1).replace(",", "")) if stated_match else -1
+    if stated_chars != cjk:
+        violations.append(
+            {
+                "source": "note",
+                "line": 0,
+                "rule": "voiceover_char_count_mismatch",
+                "matched": f"stated={stated_chars}, actual={cjk}",
+            }
+        )
+
+    return {
+        "checked_at": now_rfc3339(),
+        "ok": len(violations) == 0,
+        "cjk_chars": cjk,
+        "stated_cjk_chars": stated_chars,
+        "estimated_min_range": f"{lo:.1f}–{hi:.1f}",
+        "violation_count": len(violations),
+        "violations": violations,
+        "warning_count": len(warnings),
+        "warnings": warnings,
+    }
+
+
+def cmd_lint_voiceover(args: argparse.Namespace) -> int:
+    note_path = Path(args.note).expanduser().resolve()
+    if not note_path.is_file():
+        print(json.dumps({"ok": False, "error": f"note_not_found: {note_path}"}), file=sys.stderr)
+        return 1
+    text = note_path.read_text(encoding="utf-8")
+    fixed_count = False
+    if args.fix_count:
+        updated, _cjk, _lo, _hi = sync_voiceover_char_count(text)
+        if updated != text:
+            note_path.write_text(updated, encoding="utf-8")
+            text = updated
+            fixed_count = True
+    result = lint_voiceover_document(text)
+    result["note"] = str(note_path)
+    result["fixed_count"] = fixed_count
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0 if result["ok"] else 1
 
 
 def cmd_lint_curated(args: argparse.Namespace) -> int:
@@ -1269,6 +1457,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_lint.add_argument("--html-dir", default="")
     p_lint.add_argument("--json", action="store_true")
 
+    p_lvo = sub.add_parser("lint-voiceover", help="Validate spoken-prose voiceover script purity and exact CJK char count.")
+    p_lvo.add_argument("--note", required=True)
+    p_lvo.add_argument("--fix-count", action="store_true", help="Auto-update measured CJK char count and duration range in tip callout.")
+    p_lvo.add_argument("--json", action="store_true")
+
     p_arc = sub.add_parser("archive", help="Copy verified MP4+MP3 to NAS/shared disk and backfill note.")
     p_arc.add_argument("--note", required=True)
     p_arc.add_argument("--archive-to", required=True)
@@ -1294,6 +1487,8 @@ def main() -> int:
         return cmd_transcribe(args, env)
     if args.command == "lint-curated":
         return cmd_lint_curated(args)
+    if args.command == "lint-voiceover":
+        return cmd_lint_voiceover(args)
     if args.command == "archive":
         return cmd_archive(args)
     return 1

@@ -1367,12 +1367,346 @@ def find_matching_skeleton_note(creator_dir: Path, title: str) -> Path | None:
         return None
     norm = re.sub(r"\s+", "", title).lower()
     for md in sorted(creator_dir.rglob("*.md"), reverse=True):
-        if md.name == "00_专辑总览.md" or md.name.endswith("-深度整理.md"):
+        if md.name == "00_专辑总览.md" or md.name.endswith("-深度整理.md") or md.name.endswith("-配音稿.md"):
             continue
         stem_norm = re.sub(r"\s+", "", md.stem).lower()
         if norm and norm in stem_norm:
             return md
     return None
+
+
+DOWNLOAD_TASK_STATUS_LABELS: dict[int, str] = {
+    0: "等待",
+    1: "准备",
+    2: "下载中",
+    3: "暂停",
+    4: "合并",
+    5: "完成",
+    6: "失败",
+    7: "取消",
+}
+
+
+def extract_frontmatter_scalar(note_text: str, key: str) -> str:
+    match = re.search(rf"^{re.escape(key)}:\s*(.*)$", note_text, re.MULTILINE)
+    if not match:
+        return ""
+    raw = match.group(1).strip()
+    if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in {"'", '"'}:
+        return raw[1:-1]
+    return raw
+
+
+def update_note_plain_field(note_text: str, key: str, value: str) -> str:
+    pattern = re.compile(rf"^({re.escape(key)}:\s*).*$", re.MULTILINE)
+    if pattern.search(note_text):
+        return pattern.sub(lambda m: f"{m.group(1)}{value}", note_text, count=1)
+    return note_text
+
+
+def update_note_source_metadata(
+    note_text: str,
+    *,
+    share_url: str = "",
+    duration_min: float = 0.0,
+    interaction_snapshot: str = "",
+) -> str:
+    updated = note_text
+    clean_url = sanitize_share_url(share_url)
+    if clean_url and not extract_frontmatter_scalar(updated, "url"):
+        updated = update_frontmatter_field(updated, "url", clean_url)
+        updated = re.sub(
+            r"^(>\s*-\s*原链接：).*$",
+            lambda m: f"{m.group(1)}[原视频链接]({clean_url})",
+            updated,
+            count=1,
+            flags=re.MULTILINE,
+        )
+    if duration_min > 0:
+        cur_dur = extract_frontmatter_scalar(updated, "duration_min")
+        try:
+            cur_val = float(cur_dur) if cur_dur else 0.0
+        except ValueError:
+            cur_val = 0.0
+        if cur_val <= 0:
+            updated = update_note_plain_field(updated, "duration_min", f"{duration_min:.1f}")
+            updated = re.sub(
+                r"(时长：)0(?:\.0)?\s*分钟",
+                lambda m: f"{m.group(1)}{duration_min:.1f} 分钟",
+                updated,
+                count=1,
+            )
+    if interaction_snapshot and "互动快照：" not in updated:
+        updated = re.sub(
+            r"^(>\s*-\s*原链接：.+)$",
+            lambda m: f"{m.group(1)}\n> - 互动快照：{interaction_snapshot}",
+            updated,
+            count=1,
+            flags=re.MULTILINE,
+        )
+    return updated
+
+
+def mark_note_paid_locked(note_text: str) -> str:
+    updated = update_note_plain_field(note_text, "access", "收费专享")
+    updated = update_note_plain_field(updated, "transcribe_status", "待解锁")
+    return updated
+
+
+def format_task_summary(task: dict[str, object]) -> dict[str, object]:
+    status_code = int(task.get("status") or 0)
+    size_bytes = int(task.get("size") or 0)
+    dl_bytes = int(task.get("downloaded") or 0)
+    speed_bps = float(task.get("speed") or 0.0)
+    return {
+        "id": int(task.get("id") or 0),
+        "content_id": str(task.get("content_id") or ""),
+        "name": str(task.get("name") or ""),
+        "status": status_code,
+        "status_label": DOWNLOAD_TASK_STATUS_LABELS.get(status_code, str(status_code)),
+        "progress": round(float(task.get("progress") or 0.0), 1),
+        "downloaded_mb": round(dl_bytes / (1024 * 1024), 1),
+        "size_mb": round(size_bytes / (1024 * 1024), 1),
+        "speed_mb_s": round(speed_bps / (1024 * 1024), 2),
+        "error": str(task.get("error") or ""),
+    }
+
+
+def collect_free_download_candidates(creator_dir: Path, oldest_first: bool = False) -> list[dict[str, object]]:
+    """Collect skeleton notes eligible for free batch download (never touches paid/locked notes)."""
+    candidates: list[dict[str, object]] = []
+    if not creator_dir.is_dir():
+        return candidates
+    for md in creator_dir.rglob("*.md"):
+        if md.name == "00_专辑总览.md" or md.name.endswith("-深度整理.md") or md.name.endswith("-配音稿.md"):
+            continue
+        text = md.read_text(encoding="utf-8", errors="ignore")
+        status = extract_frontmatter_scalar(text, "transcribe_status")
+        access = extract_frontmatter_scalar(text, "access") or "免费"
+        oid = extract_frontmatter_scalar(text, "external_id")
+        if status != "未下载" or access != "免费" or not oid:
+            continue
+        candidates.append(
+            {
+                "note_path": md,
+                "external_id": oid,
+                "title": extract_frontmatter_scalar(text, "title") or md.stem,
+                "published_at": extract_frontmatter_scalar(text, "published_at"),
+                "url": sanitize_share_url(extract_frontmatter_scalar(text, "url")),
+            }
+        )
+    candidates.sort(key=lambda item: (str(item["published_at"]), str(item["external_id"])), reverse=not oldest_first)
+    return candidates
+
+
+def inspect_profile_free_status(profile_resp: dict[str, object]) -> tuple[bool, float, str, list[str]]:
+    """Return (is_free, duration_min, interaction_snapshot, available_specs) without exposing signed URLs."""
+    data = profile_resp.get("data") if isinstance(profile_resp.get("data"), dict) else profile_resp
+    obj = data.get("object") if isinstance(data.get("object"), dict) else data
+    if not isinstance(obj, dict):
+        return False, 0.0, "", []
+    live_info = obj.get("liveInfo") if isinstance(obj.get("liveInfo"), dict) else {}
+    charge_info = live_info.get("chargeInfo") if isinstance(live_info.get("chargeInfo"), dict) else {}
+    purchase_info = live_info.get("purchaseInfo") if isinstance(live_info.get("purchaseInfo"), dict) else {}
+    price = int(
+        charge_info.get("wecoinAmount")
+        or charge_info.get("unitPriceInWecoin")
+        or purchase_info.get("unitPriceInWecoin")
+        or live_info.get("chargeWeCoin")
+        or 0
+    )
+    charge_flag = bool(charge_info.get("chargeFlag") or charge_info.get("isCharged"))
+    is_free = (price <= 0) and (not charge_flag)
+
+    obj_desc = obj.get("objectDesc") if isinstance(obj.get("objectDesc"), dict) else {}
+    media_list = obj_desc.get("media") if isinstance(obj_desc.get("media"), list) else []
+    first_media = media_list[0] if media_list and isinstance(media_list[0], dict) else {}
+    dur_raw = float(first_media.get("videoPlayLen") or 0.0)
+    duration_min = round(dur_raw / 60000.0 if dur_raw > 10000 else dur_raw / 60.0, 1) if dur_raw > 0 else 0.0
+    specs = [
+        str(s.get("fileFormat"))
+        for s in (first_media.get("spec") or [])
+        if isinstance(s, dict) and s.get("fileFormat")
+    ]
+    stats_parts: list[str] = []
+    for key, label in (("likeCount", "赞"), ("forwardCount", "转发"), ("favCount", "收藏"), ("commentCount", "评论")):
+        if obj.get(key) is not None:
+            stats_parts.append(f"{label} {int(obj.get(key) or 0)}")
+    snapshot = " ｜ ".join(stats_parts)
+    return is_free, duration_min, snapshot, specs
+
+
+def cmd_download_status(args: argparse.Namespace, env: dict[str, str]) -> int:
+    mcp_url = env.get("WX_CHANNELS_MCP_URL", DEFAULT_MCP_URL)
+    resp = call_mcp_tool(mcp_url, "get_download_tasks", {"page": args.page, "page_size": args.limit})
+    raw_tasks = resp.get("list") if isinstance(resp.get("list"), list) else []
+    summaries = [format_task_summary(t) for t in raw_tasks if isinstance(t, dict)]
+    active = [t for t in summaries if t["status"] in {0, 1, 2, 3, 4}]
+    print(
+        json.dumps(
+            {
+                "checked_at": now_rfc3339(),
+                "ok": True,
+                "active_count": len(active),
+                "total_returned": len(summaries),
+                "tasks": summaries,
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
+    return 0
+
+
+def cmd_download_batch(args: argparse.Namespace, env: dict[str, str]) -> int:
+    vault_raw = args.vault or env.get("OBSIDIAN_VAULT")
+    if not vault_raw:
+        print(json.dumps({"ok": False, "error": "missing_vault_path"}), file=sys.stderr)
+        return 1
+    vault = Path(vault_raw).expanduser().resolve()
+    videos_rel = args.videos_dir or env.get("OBSIDIAN_VIDEOS", DEFAULT_VIDEOS_DIR)
+    creator_dir = vault / videos_rel / PLATFORM_NAME / args.author
+    if not creator_dir.is_dir():
+        print(json.dumps({"ok": False, "error": f"creator_dir_missing: {creator_dir}"}), file=sys.stderr)
+        return 1
+
+    mcp_url = env.get("WX_CHANNELS_MCP_URL", DEFAULT_MCP_URL)
+    dl_dir = Path(args.download_dir).expanduser().resolve() if args.download_dir else default_download_dir(env)
+    candidates = collect_free_download_candidates(creator_dir, oldest_first=bool(args.oldest_first))
+    batch_size = max(1, int(args.batch_size))
+
+    queued: list[dict[str, object]] = []
+    locked_or_unavailable: list[dict[str, object]] = []
+    skipped_existing: list[dict[str, object]] = []
+
+    for cand in candidates:
+        if len(queued) >= batch_size:
+            break
+        note_path = Path(cand["note_path"])
+        oid = str(cand["external_id"])
+        share_url = str(cand["url"])
+        if not share_url:
+            share_resp = call_mcp_tool(mcp_url, "get_wxchannels_video_share_url", {"oid": oid}, timeout=25.0)
+            share_data = share_resp.get("data") if isinstance(share_resp.get("data"), dict) else share_resp
+            raw_h5 = str(share_data.get("feedH5Url") or "").strip()
+            if not raw_h5 and isinstance(share_data.get("urlList"), list) and share_data["urlList"]:
+                first_u = share_data["urlList"][0]
+                if isinstance(first_u, dict):
+                    raw_h5 = str(first_u.get("feedH5Url") or "").strip()
+            share_url = sanitize_share_url(raw_h5)
+
+        if not share_url:
+            if not args.dry_run and not args.no_mark_unavailable:
+                note_path.write_text(mark_note_paid_locked(note_path.read_text(encoding="utf-8")), encoding="utf-8")
+            locked_or_unavailable.append(
+                {
+                    "external_id": oid,
+                    "title": cand["title"],
+                    "note": str(note_path),
+                    "reason": "no_public_share_url_likely_paid_or_private",
+                }
+            )
+            continue
+
+        prof_resp = call_mcp_tool(mcp_url, "get_wxchannels_video_profile", {"url": share_url}, timeout=30.0)
+        is_free, duration_min, snapshot, specs = inspect_profile_free_status(prof_resp)
+        if not is_free:
+            if not args.dry_run and not args.no_mark_unavailable:
+                note_path.write_text(mark_note_paid_locked(note_path.read_text(encoding="utf-8")), encoding="utf-8")
+            locked_or_unavailable.append(
+                {
+                    "external_id": oid,
+                    "title": cand["title"],
+                    "note": str(note_path),
+                    "reason": "paid_paywall_detected",
+                }
+            )
+            continue
+
+        if not args.dry_run:
+            updated_text = update_note_source_metadata(
+                note_path.read_text(encoding="utf-8"),
+                share_url=share_url,
+                duration_min=duration_min,
+                interaction_snapshot=snapshot,
+            )
+            note_path.write_text(updated_text, encoding="utf-8")
+
+        chosen_spec = args.spec if (not specs or args.spec in specs) else specs[-1]
+        if args.dry_run:
+            queued.append(
+                {
+                    "external_id": oid,
+                    "title": cand["title"],
+                    "url": share_url,
+                    "duration_min": duration_min,
+                    "spec": chosen_spec,
+                    "note": str(note_path),
+                    "dry_run": True,
+                }
+            )
+            continue
+
+        dl_args: dict[str, object] = {
+            "url": share_url,
+            "download_dir": str(dl_dir),
+            "existing_action": "skip",
+        }
+        if chosen_spec:
+            dl_args["video_variant_spec"] = chosen_spec
+        dl_resp = call_mcp_tool(mcp_url, "download_wxchannels_video", dl_args, timeout=30.0)
+        if dl_resp.get("skipped"):
+            skipped_existing.append({"external_id": oid, "title": cand["title"], "url": share_url})
+            continue
+        task_info = dl_resp.get("task") if isinstance(dl_resp.get("task"), dict) else {}
+        task_ids = dl_resp.get("ids") if isinstance(dl_resp.get("ids"), list) else []
+        task_id = int(task_info.get("id") or (task_ids[0] if task_ids else 0))
+        queued.append(
+            {
+                "task_id": task_id,
+                "external_id": oid,
+                "title": cand["title"],
+                "url": share_url,
+                "duration_min": duration_min,
+                "spec": chosen_spec,
+                "note": str(note_path),
+            }
+        )
+
+    waited_tasks: list[dict[str, object]] = []
+    if args.wait and not args.dry_run and queued:
+        target_ids = {int(item["task_id"]) for item in queued if int(item.get("task_id") or 0) > 0}
+        deadline = time.monotonic() + max(30, int(args.wait_timeout))
+        while target_ids and time.monotonic() < deadline:
+            t_resp = call_mcp_tool(mcp_url, "get_download_tasks", {"page": 1, "page_size": max(20, len(target_ids) * 2)})
+            raw_tasks = t_resp.get("list") if isinstance(t_resp.get("list"), list) else []
+            matched = [format_task_summary(t) for t in raw_tasks if isinstance(t, dict) and int(t.get("id") or 0) in target_ids]
+            waited_tasks = matched
+            if len(matched) == len(target_ids) and all(t["status"] in {5, 6, 7} for t in matched):
+                break
+            time.sleep(max(2, int(args.poll_interval)))
+
+    print(
+        json.dumps(
+            {
+                "checked_at": now_rfc3339(),
+                "ok": True,
+                "dry_run": bool(args.dry_run),
+                "author": args.author,
+                "batch_size_requested": batch_size,
+                "queued_count": len(queued),
+                "queued": queued,
+                "locked_or_unavailable_count": len(locked_or_unavailable),
+                "locked_or_unavailable": locked_or_unavailable,
+                "skipped_existing_count": len(skipped_existing),
+                "skipped_existing": skipped_existing,
+                "waited_tasks": waited_tasks,
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
+    return 0
 
 
 def cmd_ingest_downloads(args: argparse.Namespace, env: dict[str, str]) -> int:
@@ -1480,7 +1814,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="WeChat Channels service controller & catalog/download manager.")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_doc = sub.add_parser("doctor", help="Inspect all 3 local services, MCP status, and download queue.")
+    p_doc = sub.add_parser("doctor", aliases=["status"], help="Inspect all 3 local services, MCP status, and download queue.")
     p_doc.add_argument("--json", action="store_true")
 
     p_start = sub.add_parser("start", help="Start en0_direct_proxy and wx_video_download and record PIDs.")
@@ -1515,6 +1849,27 @@ def build_parser() -> argparse.ArgumentParser:
     p_ing.add_argument("--videos-dir", default="")
     p_ing.add_argument("--dry-run", action="store_true")
 
+    p_dl = sub.add_parser(
+        "download-batch",
+        help="Verify & queue next N free undownloaded videos via local wx_video_download MCP (never bypasses paywalls).",
+    )
+    p_dl.add_argument("--author", required=True)
+    p_dl.add_argument("--vault", default="")
+    p_dl.add_argument("--videos-dir", default="")
+    p_dl.add_argument("--download-dir", default="")
+    p_dl.add_argument("--batch-size", type=int, default=5)
+    p_dl.add_argument("--spec", default="xWT111", help="Preferred video variant spec (default compact xWT111).")
+    p_dl.add_argument("--oldest-first", action="store_true")
+    p_dl.add_argument("--no-mark-unavailable", action="store_true", help="Do not mark paywalled/private notes as 待解锁.")
+    p_dl.add_argument("--wait", action="store_true", help="Wait until all queued tasks reach terminal status.")
+    p_dl.add_argument("--wait-timeout", type=int, default=1800)
+    p_dl.add_argument("--poll-interval", type=int, default=10)
+    p_dl.add_argument("--dry-run", action="store_true")
+
+    p_ds = sub.add_parser("download-status", help="Inspect active and recent wx_video_download MCP tasks (URLs redacted).")
+    p_ds.add_argument("--page", type=int, default=1)
+    p_ds.add_argument("--limit", type=int, default=10)
+
     return parser
 
 
@@ -1523,7 +1878,7 @@ def main() -> int:
     args = parser.parse_args()
     env, config_file = load_effective_env()
 
-    if args.command == "doctor":
+    if args.command in {"doctor", "status"}:
         return cmd_doctor(args, env, config_file)
     if args.command == "start":
         return cmd_start(args, env)
@@ -1535,6 +1890,10 @@ def main() -> int:
         return cmd_rebuild_overview(args, env)
     if args.command == "ingest-downloads":
         return cmd_ingest_downloads(args, env)
+    if args.command == "download-batch":
+        return cmd_download_batch(args, env)
+    if args.command == "download-status":
+        return cmd_download_status(args, env)
     return 1
 
 
