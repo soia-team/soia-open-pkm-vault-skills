@@ -95,6 +95,29 @@ tags: [视频精修整理]
         self.assertFalse(report["ok"])
         self.assertIn("cjk_quote_bold_break", {v["rule"] for v in report["violations"]})
 
+    def test_render_curated_visuals_rejects_over_limit_lists_instead_of_dropping(self) -> None:
+        renderer = REPO_ROOT / "skills" / "soia-pkm-transcribe-media" / "scripts" / "render_curated_visuals.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            base = {
+                "meta": {"speaker": "示例博主", "date": "2026-12-08"},
+                "mindmap": {"root_title": "核心", "branches": [{"title": "一", "items": [{"key": "k", "value": "v"}]}]},
+                "overview": {"title": "全景", "stages": [{"title": f"阶段{i}", "bullets": ["要点"]} for i in range(4)]},
+            }
+            ok_spec = root / "ok.json"
+            ok_spec.write_text(json.dumps(base, ensure_ascii=False), encoding="utf-8")
+            ok = subprocess.run([sys.executable, str(renderer), "--spec", str(ok_spec), "--out-dir", str(root / "ok"), "--html-only"],
+                                capture_output=True, text=True, check=False)
+            self.assertEqual(ok.returncode, 0, ok.stderr)
+
+            base["overview"]["stages"].append({"title": "阶段5", "bullets": ["要点"]})
+            bad_spec = root / "bad.json"
+            bad_spec.write_text(json.dumps(base, ensure_ascii=False), encoding="utf-8")
+            bad = subprocess.run([sys.executable, str(renderer), "--spec", str(bad_spec), "--out-dir", str(root / "bad"), "--html-only"],
+                                 capture_output=True, text=True, check=False)
+            self.assertNotEqual(bad.returncode, 0)
+            self.assertIn("overview.stages has 5 items, max 4", bad.stderr + bad.stdout)
+
     def test_render_curated_visuals_html_only_and_rejects_meta_text(self) -> None:
         renderer = REPO_ROOT / "skills" / "soia-pkm-transcribe-media" / "scripts" / "render_curated_visuals.py"
         with tempfile.TemporaryDirectory() as tmp:
@@ -528,6 +551,42 @@ curated_note: "[[整理稿]]"
         strict_rules = {v["rule"] for v in vo_strict["violations"]}
         self.assertIn("voiceover_insufficient_acts", strict_rules)
         self.assertIn("voiceover_too_short", strict_rules)
+
+    def test_lint_voiceover_warns_on_third_person_narration_and_quote_card_renders(self) -> None:
+        def vo(body: str, pov: str = "") -> str:
+            pov_line = f'voiceover_pov: "{pov}"\n' if pov else ""
+            return (
+                "---\ntags: [视频配音稿]\nsource_note: \"[[a]]\"\ncurated_note: \"[[b]]\"\n" + pov_line
+                + "people:\n  - \"[[示例老师]]\"\n---\n\n> - 正文实测 **__CHAR_COUNT__ 汉字**\n\n## 配音正文\n\n### 第一幕：开篇\n\n" + body + "\n"
+            )
+
+        third = vo("示例老师说，保大局就会牺牲局部。示例老师认为明年更难。示例老师提醒你早做准备。示例老师还说要转岗。")
+        third, *_ = mp.sync_voiceover_char_count(third)
+        res = mp.lint_voiceover_document(third)
+        self.assertIn("voiceover_third_person_narration", {w["rule"] for w in res["warnings"]})
+
+        first = vo("我跟你说，保大局就一定会牺牲局部。你想想，明年还能靠什么兜底？我的建议是早做准备。")
+        first, *_ = mp.sync_voiceover_char_count(first)
+        self.assertNotIn("voiceover_third_person_narration", {w["rule"] for w in mp.lint_voiceover_document(first)["warnings"]})
+
+        narrator, *_ = mp.sync_voiceover_char_count(vo(third.split("### 第一幕：开篇\n\n", 1)[1].strip(), pov="旁白解说"))
+        self.assertNotIn("voiceover_third_person_narration", {w["rule"] for w in mp.lint_voiceover_document(narrator)["warnings"]})
+
+        renderer = REPO_ROOT / "skills" / "soia-pkm-transcribe-media" / "scripts" / "render_curated_visuals.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            spec = root / "spec.json"
+            spec.write_text(json.dumps({
+                "meta": {"speaker": "示例老师", "date": "2026-12-08"},
+                "mindmap": {"root_title": "核心", "branches": [{"title": "一", "items": [{"key": "k", "value": "v"}]}]},
+                "quote_card": {"quotes": [{"text": "保大局，就一定会牺牲局部。", "context": "谈明年定调"}, {"text": "你不了解现实，还想解决问题？"}]},
+            }, ensure_ascii=False), encoding="utf-8")
+            proc = subprocess.run([sys.executable, str(renderer), "--spec", str(spec), "--out-dir", str(root / "out"), "--html-only"],
+                                  capture_output=True, text=True, check=False)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            html_file = root / "out" / "01-原声金句卡.html"
+            self.assertTrue(html_file.is_file(), sorted(p.name for p in (root / "out").iterdir()))
+            self.assertIn("保大局，就一定会牺牲局部。", html_file.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

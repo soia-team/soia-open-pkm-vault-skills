@@ -1186,6 +1186,7 @@ def lint_curated_document(note_text: str, html_texts: list[tuple[str, str]] | No
     }
 
 
+VOICEOVER_MAX_SPEAKER_MENTIONS = 3
 VOICEOVER_FORBIDDEN_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("markdown_bold_or_highlight", re.compile(r"\*\*|==")),
     ("markdown_table_pipe", re.compile(r"\|")),
@@ -1284,6 +1285,23 @@ def lint_voiceover_document(
                 )
 
     cjk, lo, hi = measure_voiceover_cjk(section)
+    # Default voice is the speaker's own first person; repeated "<speaker>说/认为" turns it into a news recap.
+    pov = extract_frontmatter_field(note_text, "voiceover_pov")
+    if "旁白" not in pov:
+        for person in extract_frontmatter_list(note_text, "people"):
+            name = person.strip().strip('"').strip("'").strip("[]").split("|", 1)[0].strip()
+            if len(name) < 2:
+                continue
+            mentions = section.count(name)
+            if mentions > VOICEOVER_MAX_SPEAKER_MENTIONS:
+                warnings.append(
+                    {
+                        "source": "note",
+                        "line": 0,
+                        "rule": "voiceover_third_person_narration",
+                        "matched": f"{name} x{mentions} (> {VOICEOVER_MAX_SPEAKER_MENTIONS}); rewrite in the speaker's first person or set voiceover_pov: 旁白解说",
+                    }
+                )
     stated_match = re.search(r"正文实测\s*\*\*([0-9,]+)\s*汉字\*\*", note_text)
     stated_chars = int(stated_match.group(1).replace(",", "")) if stated_match else -1
     if stated_chars != cjk:

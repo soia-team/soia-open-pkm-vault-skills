@@ -162,7 +162,7 @@ class ClipWeChatChannelsTests(unittest.TestCase):
             self.assertIn(f'media_local_path: "{moved}"', note_after)
             self.assertEqual(len(payload["refreshed_overviews"]), 1)
             overview_after = (vault / "Videos" / "微信视频号" / "示例博主" / "00_专辑总览.md").read_text(encoding="utf-8")
-            self.assertIn("## 二、按分类浏览", overview_after)
+            self.assertIn("## 二、分类概览", overview_after)
 
     def test_stop_skips_mismatched_pid_command(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -281,11 +281,13 @@ class ClipWeChatChannelsTests(unittest.TestCase):
 
             creator_dir = vault / "Videos" / "微信视频号" / "嵌套博主"
             overview = (creator_dir / "00_专辑总览.md").read_text(encoding="utf-8")
-            self.assertIn("## 二、按分类浏览", overview)
-            self.assertIn("## 三、按时间浏览", overview)
+            self.assertIn("## 一、已完成四件套", overview)
+            self.assertIn("## 二、分类概览", overview)
+            self.assertIn("## 三、全部回放动态视图", overview)
             self.assertIn("宏观资产", overview)
-            self.assertIn("> [!abstract]- 🗂️", overview)
-            self.assertIn("> [!note]- 📅", overview)
+            # Compact dashboard should NOT duplicate hundreds of static callout items alongside .base
+            self.assertNotIn("> [!abstract]- 🗂️", overview)
+            self.assertNotIn("> [!note]- 📅", overview)
 
             base_text = (creator_dir / "嵌套博主.base").read_text(encoding="utf-8")
             self.assertIn("name: 精修与待办", base_text)
@@ -323,8 +325,8 @@ class ClipWeChatChannelsTests(unittest.TestCase):
             overview2 = (creator_dir / "00_专辑总览.md").read_text(encoding="utf-8")
             expected_rel = (cur_dir / cur_stem).relative_to(creator_dir).as_posix()
             expected_vo_rel = (cur_dir / vo_stem).relative_to(creator_dir).as_posix()
-            self.assertIn(f"[[{expected_rel}|", overview2)
-            self.assertIn(f"[[{expected_vo_rel}|二次配音稿]]", overview2)
+            self.assertIn(f"[[{expected_rel}\\|", overview2)
+            self.assertIn(f"[[{expected_vo_rel}\\|二次配音稿]]", overview2)
 
     def test_download_batch_skips_locked_backfills_share_url_and_never_matches_voiceover(self) -> None:
         from unittest import mock
@@ -447,11 +449,16 @@ class ClipWeChatChannelsTests(unittest.TestCase):
             self.assertEqual(ctl.find_matching_skeleton_note(creator_dir, "同名专题"), older)
 
             # Rebuild overview should discover 10_去水复刻 / 20_配音稿 / 30_深度整理 and include cleaned_transcript in .base
+            (creator_dir / "99_制作成本与Token实测账单.md").write_text("# 账单\n", encoding="utf-8")
             ctl.rebuild_creator_overview(vault / "Videos", "四件套博主")
             ov = (creator_dir / "00_专辑总览.md").read_text(encoding="utf-8")
-            self.assertIn("2026/11/10_去水复刻/2026-11-30-视频号-同名专题-去水复刻|1:1去水复刻", ov)
-            self.assertIn("2026/11/20_配音稿/2026-11-30-视频号-同名专题-配音稿|二次配音稿", ov)
-            self.assertIn("2026/11/30_深度整理/2026-11-30-视频号-同名专题-深度整理|", ov)
+            self.assertIn("2026/11/10_去水复刻/2026-11-30-视频号-同名专题-去水复刻\\|1:1去水复刻", ov)
+            self.assertIn("2026/11/20_配音稿/2026-11-30-视频号-同名专题-配音稿\\|二次配音稿", ov)
+            self.assertIn("2026/11/30_深度整理/2026-11-30-视频号-同名专题-深度整理\\|", ov)
+            self.assertIn("[[99_制作成本与Token实测账单]]", ov)
+            # Re-running rebuild-overview must be idempotent
+            ctl.rebuild_creator_overview(vault / "Videos", "四件套博主")
+            self.assertEqual((creator_dir / "00_专辑总览.md").read_text(encoding="utf-8"), ov)
             base_txt = (creator_dir / "四件套博主.base").read_text(encoding="utf-8")
             self.assertIn("note.cleaned_transcript:", base_txt)
 
@@ -471,6 +478,62 @@ class ClipWeChatChannelsTests(unittest.TestCase):
             steps = [s["step"] for s in doc["onboarding_steps"]]
             self.assertIn("install_wx_video_download", steps)
             self.assertIn("prepare_or_wake_omlx", steps)
+
+    def test_purchased_phone_only_replay_and_ingest_without_author(self) -> None:
+        def live_item(oid: str, title: str, purchased: bool) -> dict[str, object]:
+            return {
+                "id": oid,
+                "createtime": 1796658264,
+                "objectDesc": {"description": title, "media": [{"videoPlayLen": 0}]},
+                "liveInfo": {"purchaseInfo": {"chargeFlag": 16, "isPurchased": purchased, "unitPriceInWecoin": 99}},
+            }
+
+        bought = ctl.normalize_catalog_item(live_item("2001", "收费粉丝专享-已购示例", True), "直播回放")
+        self.assertEqual(bought["access"], "收费专享")
+        self.assertEqual(bought["price_wecoin"], 99)
+        self.assertEqual(bought["transcribe_status"], "已购待录音")
+        locked = ctl.normalize_catalog_item(live_item("2002", "收费粉丝专享-未购示例", False), "直播回放")
+        self.assertEqual(locked["transcribe_status"], "待解锁")
+        free = ctl.normalize_catalog_item({"id": "2003", "objectDesc": {"description": "免费示例"}}, "直播回放")
+        self.assertEqual((free["access"], free["transcribe_status"]), ("免费", "未下载"))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            vault = root / "vault"
+            fixture = root / "catalog.json"
+            # First sync: not yet purchased -> 待解锁; second sync after purchase -> upgraded in place.
+            fixture.write_text(json.dumps([live_item("2001", "收费粉丝专享-已购示例", False)], ensure_ascii=False), encoding="utf-8")
+            cmd = [sys.executable, str(SCRIPT), "sync-catalog", "--author", "购买博主", "--username", "v2_demo@finder",
+                   "--from-json", str(fixture), "--vault", str(vault), "--videos-dir", "Videos"]
+            self.assertEqual(subprocess.run(cmd, capture_output=True, text=True, check=False).returncode, 0)
+            creator_dir = vault / "Videos" / "微信视频号" / "购买博主"
+            note = next(p for p in creator_dir.rglob("*.md") if "已购示例" in p.name)
+            self.assertIn("transcribe_status: 待解锁", note.read_text(encoding="utf-8"))
+
+            fixture.write_text(json.dumps([live_item("2001", "收费粉丝专享-已购示例", True)], ensure_ascii=False), encoding="utf-8")
+            second = subprocess.run(cmd, capture_output=True, text=True, check=False)
+            self.assertEqual(second.returncode, 0, second.stderr)
+            self.assertEqual(json.loads(second.stdout)["purchased_upgraded_count"], 1)
+            self.assertIn("transcribe_status: 已购待录音", note.read_text(encoding="utf-8"))
+            ov = (creator_dir / "00_专辑总览.md").read_text(encoding="utf-8")
+            self.assertIn("🎧 已购待录音", ov)
+            self.assertIn('transcribe_status == "已购待录音"', (creator_dir / "购买博主.base").read_text(encoding="utf-8"))
+
+            # ingest-downloads without --author must still match the note by the creator parsed from the filename
+            month = creator_dir / "2026" / "12"
+            free_note = month / "2026-12-08-视频号-免费最新一期.md"
+            free_note.write_text('---\ntags: [视频摘抄]\ntitle: "免费最新一期"\ntranscribe_status: 未下载\nmedia_local_path: ""\nmedia_sha256: ""\n---\n', encoding="utf-8")
+            dl_dir = root / "downloads"
+            dl_dir.mkdir()
+            (dl_dir / "购买博主_免费最新一期_xWT111.mp4").write_bytes(b"\x00\x00\x00\x18ftypmp42" + b"data")
+            proc = subprocess.run([sys.executable, str(SCRIPT), "ingest-downloads", "--download-dir", str(dl_dir),
+                                   "--vault", str(vault), "--videos-dir", "Videos"], capture_output=True, text=True, check=False)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            target = dl_dir / "微信视频号" / "购买博主" / "2026-12-08-免费最新一期.mp4"
+            self.assertTrue(target.is_file())
+            after = free_note.read_text(encoding="utf-8")
+            self.assertIn(f'media_local_path: "{target}"', after)
+            self.assertIn("transcribe_status: 待转写", after)
 
     def test_video_skills_contain_no_restricted_network_brand_terms(self) -> None:
         import re

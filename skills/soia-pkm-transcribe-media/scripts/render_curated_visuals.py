@@ -331,6 +331,56 @@ def render_overview_html(meta: dict[str, object], ov: dict[str, object], index_l
     return page_html, width
 
 
+def render_quote_card_html(meta: dict[str, object], qc: dict[str, object], index_label: str) -> tuple[str, int]:
+    """Render verbatim speaker quotes as a poster: one hero line plus up to three supporting lines."""
+    width = 1440
+    quotes = [q for q in (qc.get("quotes") or []) if isinstance(q, dict) and str(q.get("text", "")).strip()]
+    if not quotes:
+        raise ValueError("quote_card.quotes must contain at least one {text}")
+    hero, rest = quotes[0], quotes[1:]
+    rest_html = "".join(
+        f'<div class="q-mini"><div class="q-mini-text">「{esc(q.get("text", ""))}」</div>'
+        f'<div class="q-mini-ctx">{esc(q.get("context", ""))}</div></div>'
+        for q in rest
+    )
+    css = COMMON_CSS.replace("__WIDTH__", str(width)) + f"""
+  .hero {{ position: relative; background: #14213D; color: #F8FAFC; border-radius: 18px; padding: 44px 56px 38px; margin-bottom: 22px; }}
+  .hero::before {{ content: "“"; position: absolute; left: 22px; top: -18px; font-size: 140px; line-height: 1; color: #F59E0B; font-family: Georgia, serif; }}
+  .hero-text {{ font-size: 38px; line-height: 1.45; font-weight: 800; letter-spacing: 0.01em; }}
+  .hero-ctx {{ margin-top: 16px; font-size: 15px; color: #CBD5E1; }}
+  .hero-ctx strong {{ color: #FDE68A; }}
+  .q-grid {{ display: grid; grid-template-columns: repeat({max(1, min(3, len(rest)))}, 1fr); gap: 16px; }}
+  .q-mini {{ background: #FFF9F2; border: 1px solid #F3D9B1; border-left: 5px solid #D97706; border-radius: 14px; padding: 18px 20px; }}
+  .q-mini-text {{ font-size: 19px; line-height: 1.55; font-weight: 700; color: #1F2933; }}
+  .q-mini-ctx {{ margin-top: 10px; font-size: 13px; color: #7B8794; line-height: 1.45; }}
+"""
+    page_html = f"""<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><style>{css}</style></head>
+<body><div class="canvas">
+  <div class="kicker">原声金句 · 一句话记住这期</div>
+  <div class="header">
+    <div>
+      <h1>{esc(qc.get("title", "") or "这一期最想让你记住的话")}</h1>
+      <div class="subtitle">{esc(qc.get("subtitle", ""))}</div>
+    </div>
+    <div class="meta-box">
+      <div><strong>主讲</strong>：{esc(meta.get("speaker", ""))}</div>
+      <div><strong>日期</strong>：{esc(meta.get("date", ""))}</div>
+    </div>
+  </div>
+  <div class="hero">
+    <div class="hero-text">{esc(hero.get("text", ""))}</div>
+    <div class="hero-ctx"><strong>{esc(meta.get("speaker", ""))}</strong>{(" · " + esc(hero.get("context", ""))) if hero.get("context") else ""}</div>
+  </div>
+  {f'<div class="q-grid">{rest_html}</div>' if rest else ""}
+  <div class="footer">
+    <span>{esc(meta.get("footer_note", "原话摘录，仅做去口癖与错字校正。"))}</span>
+    <span>{esc(index_label)} · 原声金句卡</span>
+  </div>
+</div></body></html>"""
+    return page_html, width
+
+
 def render_data_board_html(meta: dict[str, object], db: dict[str, object], index_label: str) -> tuple[str, int]:
     """Render a multi-group horizontal bar / tier comparison data card."""
     width = 1440
@@ -532,11 +582,37 @@ def find_browser_executable() -> str | None:
     return None
 
 
+# Layout caps per list field; documented in references/visual-spec.md. Exceeding one is an error, not a silent drop.
+SPEC_LIST_LIMITS: dict[str, dict[str, int]] = {
+    "overview": {"kpis": 4, "stages": 4, "frameworks": 4, "reading_notes": 4},
+    "quote_card": {"quotes": 4},
+    "data_board": {"groups": 2, "takeaways": 4},
+    "roadmap": {"top_steps": 4, "tiers": 3},
+}
+
+
+def check_spec_limits(spec: dict[str, object]) -> None:
+    problems: list[str] = []
+    for section, limits in SPEC_LIST_LIMITS.items():
+        body = spec.get(section)
+        if not isinstance(body, dict):
+            continue
+        for field, cap in limits.items():
+            value = body.get(field)
+            if isinstance(value, list) and len(value) > cap:
+                problems.append(f"{section}.{field} has {len(value)} items, max {cap}")
+    if problems:
+        raise ValueError("spec exceeds layout limits (merge or trim, see references/visual-spec.md): " + "; ".join(problems))
+
+
 def build_pages(spec: dict[str, object]) -> list[tuple[str, str, int]]:
+    check_spec_limits(spec)
     meta = spec.get("meta", {}) if isinstance(spec.get("meta"), dict) else {}
     planned: list[tuple[str, str, dict[str, object]]] = []
     if isinstance(spec.get("mindmap"), dict):
         planned.append(("全篇思维导图.png", "mindmap", spec["mindmap"]))
+    if isinstance(spec.get("quote_card"), dict):
+        planned.append(("原声金句卡.png", "quote_card", spec["quote_card"]))
     if isinstance(spec.get("overview"), dict):
         planned.append(("核心逻辑全景图.png", "overview", spec["overview"]))
     if isinstance(spec.get("data_board"), dict):
@@ -553,6 +629,8 @@ def build_pages(spec: dict[str, object]) -> list[tuple[str, str, int]]:
             doc, width = render_mindmap_html(meta, section, label)
         elif kind == "overview":
             doc, width = render_overview_html(meta, section, label)
+        elif kind == "quote_card":
+            doc, width = render_quote_card_html(meta, section, label)
         elif kind == "data_board":
             doc, width = render_data_board_html(meta, section, label)
         else:

@@ -40,6 +40,9 @@ PLATFORM_NAME = "微信视频号"
 DEFAULT_MCP_URL = "http://127.0.0.1:2022/mcp"
 DEFAULT_OMLX_URL = "http://127.0.0.1:21005/v1"
 DEFAULT_VIDEOS_DIR = "Videos"
+# Paid replay this account already bought, but WeChat only plays it on the phone app.
+STATUS_PURCHASED_PHONE = "已购待录音"
+FOUR_PIECE_SUBDIRS = ("10_去水复刻", "20_配音稿", "30_深度整理", "深度整理")
 SENSITIVE_QUERY_KEYS = ("encfilekey", "token", "sign", "auth", "cookie", "key", "ticket")
 
 
@@ -317,6 +320,7 @@ def render_creator_base_yaml(author: str) -> str:
             '        - transcribe_status == "已精修"',
             '        - transcribe_status == "已转写"',
             '        - transcribe_status == "待转写"',
+            f'        - transcribe_status == "{STATUS_PURCHASED_PHONE}"',
             "    order:",
             "      - file.name",
             "      - curated_note",
@@ -513,6 +517,29 @@ def ensure_creator_bases(videos_root: Path, author: str, username: str = "", *, 
     return creator_dir
 
 
+def upgrade_purchased_note(creator_dir: Path, external_id: str, price: int) -> bool:
+    """Flip an existing 待解锁 skeleton to 已购待录音 once the catalog reports isPurchased for this account.
+
+    Only metadata is touched; the paid stream itself is never fetched here (phone-only replays are
+    captured by the user's own playback recording, see references/paid-and-safety-policy.md).
+    """
+    for md in creator_dir.rglob("*.md"):
+        if any(part in FOUR_PIECE_SUBDIRS for part in md.parts):
+            continue
+        text = md.read_text(encoding="utf-8", errors="ignore")
+        m = re.search(r'^external_id:\s*"?([^"\n]+)"?', text, re.MULTILINE)
+        if not m or m.group(1).strip() != external_id:
+            continue
+        if not re.search(r"^transcribe_status:\s*待解锁\s*$", text, re.MULTILINE):
+            return False
+        new_text = update_note_plain_field(text, "transcribe_status", STATUS_PURCHASED_PHONE)
+        if price > 0:
+            new_text = update_note_plain_field(new_text, "price_wecoin", str(price))
+        md.write_text(new_text, encoding="utf-8")
+        return True
+    return False
+
+
 def find_existing_external_ids(creator_dir: Path) -> set[str]:
     found: set[str] = set()
     for md in creator_dir.rglob("*.md"):
@@ -540,7 +567,12 @@ def extract_mcp_page(resp: object) -> tuple[list[dict[str, object]], str, bool]:
 def normalize_catalog_item(raw: dict[str, object], default_kind: str) -> dict[str, object]:
     obj_desc = raw.get("objectDesc") if isinstance(raw.get("objectDesc"), dict) else {}
     live_info = raw.get("liveInfo") if isinstance(raw.get("liveInfo"), dict) else {}
-    charge_info = live_info.get("chargeInfo") if isinstance(live_info.get("chargeInfo"), dict) else {}
+    charge_info: dict[str, object] = {}
+    # Real live-replay payloads carry pricing in liveInfo.purchaseInfo; older/other shapes use chargeInfo.
+    for key in ("chargeInfo", "purchaseInfo"):
+        part = live_info.get(key)
+        if isinstance(part, dict):
+            charge_info.update({k: v for k, v in part.items() if v not in (None, "", 0, False) or k not in charge_info})
     media_list = obj_desc.get("media") if isinstance(obj_desc.get("media"), list) else []
     first_media = media_list[0] if media_list and isinstance(media_list[0], dict) else {}
 
@@ -565,6 +597,7 @@ def normalize_catalog_item(raw: dict[str, object], default_kind: str) -> dict[st
     charge_flag = bool(charge_info.get("chargeFlag") or charge_info.get("isCharged") or raw.get("chargeFlag"))
     access = str(raw.get("access") or ("收费专享" if (price > 0 or charge_flag) else "免费"))
     is_paid = access == "收费专享" or price > 0 or charge_flag
+    purchased = bool(is_paid and charge_info.get("isPurchased"))
 
     published = str(raw.get("published_at") or "").strip()
     ts_raw = raw.get("createTime") or raw.get("createtime")
@@ -590,7 +623,8 @@ def normalize_catalog_item(raw: dict[str, object], default_kind: str) -> dict[st
         "content_kind": str(raw.get("content_kind") or default_kind),
         "access": "收费专享" if is_paid else "免费",
         "price_wecoin": price,
-        "transcribe_status": "待解锁" if is_paid else "未下载",
+        "transcribe_status": (STATUS_PURCHASED_PHONE if purchased else "待解锁") if is_paid else "未下载",
+        "purchased": purchased,
         "published_at": published,
         "published_month": published_month,
         "duration_min": round(duration_min, 1),
@@ -759,6 +793,8 @@ def classify_note(title: str, topics: list[str], rules: list[tuple[str, str]], d
 def status_badge(status: str, access: str) -> str:
     if status == "已精修":
         return "✅ 精修"
+    if status == STATUS_PURCHASED_PHONE:
+        return "🎧 已购待录音"
     if status == "已转写":
         return "📝 已转写"
     if status == "待转写":
@@ -914,11 +950,6 @@ def rebuild_creator_overview(
     if not preserved_quote_lines:
         preserved_quote_lines = [f"> **平台**：{PLATFORM_NAME} ｜ **博主**：{author}"]
 
-    custom_tail = ""
-    m_tail = re.search(r"(^## 本地媒体与共享盘转储约定.*)", existing_ov, re.MULTILINE | re.DOTALL)
-    if m_tail:
-        custom_tail = m_tail.group(1).strip()
-
     total = len(records)
     curated_recs = [r for r in records if r["status"] == "已精修"]
     transcribed_recs = [r for r in records if r["status"] == "已转写"]
@@ -938,15 +969,8 @@ def rebuild_creator_overview(
         key=lambda kv: (rule_order.get(kv[0], 999), -len(kv[1]), kv[0]),
     )
 
-    # Group by year -> month desc
-    month_groups: dict[str, list[dict[str, object]]] = {}
-    for rec in records:
-        month_groups.setdefault(str(rec["published_month"]), []).append(rec)
-    sorted_months = sorted(month_groups.items(), key=lambda kv: kv[0], reverse=True)
-    years_map: dict[str, list[tuple[str, list[dict[str, object]]]]] = {}
-    for ym, items in sorted_months:
-        yr = ym[:4] if re.match(r"^\d{4}-", ym) else "其他"
-        years_map.setdefault(yr, []).append((ym, items))
+    # Track distinct months for stats return
+    sorted_months = sorted({str(rec["published_month"]) for rec in records}, reverse=True)
 
     lines: list[str] = [
         "---",
@@ -969,105 +993,84 @@ def rebuild_creator_overview(
             *preserved_quote_lines,
             f"> **入库全景**：共 **{total} 条**（{date_span}；免费 **{free_count}** · 收费专享 **{len(paid_recs)}**）",
             "",
-            "| 全部入库 | ✅ 已精修 | 📝 已转写 | ⏳ 已下载待转写 | ⬜ 仅目录未下载 | 🔒 收费待解锁 |",
-            "|:---:|:---:|:---:|:---:|:---:|:---:|",
-            f"| **{total}** | **{len(curated_recs)}** | **{len(transcribed_recs)}** | **{len(pending_recs)}** | {undownloaded_count} | {len(paid_recs)} |",
+            "| 全部入库 | ✅ 已精修 | 📝 已转写 | ⏳ 待转写 | ⬜ 未下载 | 🔒 收费专享 | 🎧 已购待录音 |",
+            "|:---:|:---:|:---:|:---:|:---:|:---:|:---:|",
+            f"| **{total}** | **{len(curated_recs)}** | **{len(transcribed_recs)}** | **{len(pending_recs)}** | {undownloaded_count} | {len(paid_recs)} | {sum(1 for r in records if r['status'] == STATUS_PURCHASED_PHONE)} |",
             "",
-            "## 一、精选图文深度整理",
+            "## 一、已完成四件套",
             "",
         ]
     )
 
     if curated_recs:
+        lines.extend(
+            [
+                "| 日期 | 主题（深度整理） | 分类 | 同源稿件 |",
+                "|---|---|---|---|",
+            ]
+        )
         for r in curated_recs:
             cur_target = str(r["curated_rel"] or r["rel"])
-            cl_part = f" ｜ 📑 [[{r['cleaned_rel']}|1:1去水复刻]]" if r.get("cleaned_rel") else ""
-            vo_part = f" ｜ 🎙️ [[{r['voiceover_rel']}|二次配音稿]]" if r.get("voiceover_rel") else ""
+            safe_title = str(r["title"]).replace("|", "｜")
+            safe_cat = str(r["category"]).replace("|", "｜")
+            siblings: list[str] = []
+            if r.get("cleaned_rel"):
+                siblings.append(f"[[{r['cleaned_rel']}\\|1:1去水复刻]]")
+            if r.get("voiceover_rel"):
+                siblings.append(f"[[{r['voiceover_rel']}\\|二次配音稿]]")
+            siblings.append(f"[[{r['rel']}\\|原文]]")
             lines.append(
-                f"- `{str(r['published_at'])[:10]}` · `[{r['category']}]` [[{cur_target}|{r['title']}（图文深度整理）]]{cl_part}{vo_part}（原始逐字稿：[[{r['rel']}|原文]]）"
+                f"| `{str(r['published_at'])[:10]}` | [[{cur_target}\\|{safe_title}]] | {safe_cat} | {' · '.join(siblings)} |"
             )
     else:
         lines.append("- （暂无已完成图文精修的视频）")
 
-    lines.extend(["", "## 二、按分类浏览", "", "| 分类 | 总计 | ✅ 精修 | ⏳ 待转写 | 🔒 收费 |", "|---|---:|---:|---:|---:|"])
-    for cat_name, items in sorted_cats:
-        c_cur = sum(1 for x in items if x["status"] == "已精修")
-        c_pend = sum(1 for x in items if x["status"] == "待转写")
-        c_paid = sum(1 for x in items if x["access"] == "收费专享")
-        lines.append(f"| **{cat_name}** | {len(items)} | {c_cur} | {c_pend} | {c_paid} |")
-    lines.append("")
-
-    for cat_name, items in sorted_cats:
-        c_cur = sum(1 for x in items if x["status"] == "已精修")
-        c_pend = sum(1 for x in items if x["status"] == "待转写")
-        c_paid = sum(1 for x in items if x["access"] == "收费专享")
-        summary_bits = [f"{len(items)} 条"]
-        if c_cur:
-            summary_bits.append(f"精修 {c_cur}")
-        if c_pend:
-            summary_bits.append(f"待转写 {c_pend}")
-        if c_paid:
-            summary_bits.append(f"收费 {c_paid}")
-        lines.append(f"> [!abstract]- 🗂️ {cat_name}（{' ｜ '.join(summary_bits)}）")
-        for x in items:
-            badge = status_badge(str(x["status"]), str(x["access"]))
-            dt = str(x["published_at"])[:10]
-            cur_suffix = f" → [[{x['curated_rel']}|图文精修]]" if x["curated_rel"] else ""
-            lines.append(f"> - `{dt}` {badge} [[{x['rel']}|{x['title']}]]{cur_suffix}")
-        lines.append("")
-
-    lines.extend(["## 三、按时间浏览", "", "| 年份 | 涵盖月份 | 总计 | ✅ 精修 | ⏳ 待转写 |", "|---|---|---:|---:|---:|"])
-    for yr in sorted(years_map.keys(), reverse=True):
-        ym_list = years_map[yr]
-        yr_items = [it for _, arr in ym_list for it in arr]
-        y_cur = sum(1 for x in yr_items if x["status"] == "已精修")
-        y_pend = sum(1 for x in yr_items if x["status"] == "待转写")
-        months_str = " · ".join(f"{ym[5:]}月({len(arr)})" for ym, arr in ym_list)
-        lines.append(f"| **{yr}** | {months_str} | {len(yr_items)} | {y_cur} | {y_pend} |")
-    lines.append("")
-
-    for yr in sorted(years_map.keys(), reverse=True):
-        lines.append(f"### {yr} 年")
-        lines.append("")
-        for ym, items in years_map[yr]:
-            m_cur = sum(1 for x in items if x["status"] == "已精修")
-            m_pend = sum(1 for x in items if x["status"] == "待转写")
-            bits = [f"{len(items)} 条"]
-            if m_cur:
-                bits.append(f"精修 {m_cur}")
-            if m_pend:
-                bits.append(f"待转写 {m_pend}")
-            lines.append(f"> [!note]- 📅 {ym}（{' ｜ '.join(bits)}）")
-            for x in items:
-                badge = status_badge(str(x["status"]), str(x["access"]))
-                dt = str(x["published_at"])[:10]
-                cur_suffix = f" → [[{x['curated_rel']}|图文精修]]" if x["curated_rel"] else ""
-                lines.append(f"> - `{dt}` {badge} `[{x['category']}]` [[{x['rel']}|{x['title']}]]{cur_suffix}")
-            lines.append("")
-
     lines.extend(
         [
-            "## 四、动态数据库视图",
             "",
-            "默认展示精简的「精修与待办」视图避免长表刷屏；点击表格左上角视图切换器可一键按**分类分组 / 年月分组 / 已下载待转写 / 收费专享 / 全部回放**筛选：",
-            "",
-            f"![[{author}.base]]",
+            "## 二、分类概览",
             "",
         ]
     )
-
-    if custom_tail:
-        lines.append(custom_tail)
-        lines.append("")
-    else:
+    if sorted_cats:
         lines.extend(
             [
-                "## 关联入口",
-                "",
-                "- 全视频馆总库：[[../../视频馆.base|视频馆.base]]",
-                "",
+                "| 分类 | 总计 | ✅ 精修 | 📝 已转写 | ⏳ 待转写 | 🔒 收费 |",
+                "|---|---:|---:|---:|---:|---:|",
             ]
         )
+        for cat_name, items in sorted_cats:
+            c_cur = sum(1 for x in items if x["status"] == "已精修")
+            c_tr = sum(1 for x in items if x["status"] == "已转写")
+            c_pend = sum(1 for x in items if x["status"] == "待转写")
+            c_paid = sum(1 for x in items if x["access"] == "收费专享")
+            lines.append(f"| **{cat_name}** | {len(items)} | {c_cur} | {c_tr} | {c_pend} | {c_paid} |")
+    else:
+        lines.append("- （暂无分类数据）")
+
+    lines.extend(
+        [
+            "",
+            "## 三、全部回放动态视图",
+            "",
+            "默认聚焦「精修与待办」；点左上角视图切换器可一键按**分类 / 年月 / 已精修 / 待转写 / 收费专享 / 全部回放**筛选：",
+            "",
+            f"![[{author}.base]]",
+            "",
+            "> [!info]- 目录约定与关联入口",
+            "> - **目录结构**：`<YYYY>/<MM>/` 存原始逐字稿，月下三分夹依次为 `10_去水复刻/`、`20_配音稿/`、`30_深度整理/`。",
+        ]
+    )
+    if media_root:
+        lines.append(f"> - **本地媒体目录（不进 vault）**：`{media_root}`")
+    if (creator_dir / "99_制作成本与Token实测账单.md").is_file():
+        lines.append("> - **制作成本与 Token 账单**：[[99_制作成本与Token实测账单]]")
+    lines.extend(
+        [
+            "> - **全视频馆总库**：[[../../视频馆.base|视频馆.base]] ｜ **模板**：[[../../_模板/视频笔记模板|视频笔记模板]]",
+            "",
+        ]
+    )
 
     overview_path.write_text("\n".join(lines), encoding="utf-8")
     return {
@@ -1364,11 +1367,14 @@ def cmd_sync_catalog(args: argparse.Namespace, env: dict[str, str]) -> int:
     created: list[str] = []
     skipped = 0
     paid_locked = 0
+    purchased_upgraded = 0
     for raw in selected:
         if not isinstance(raw, dict):
             continue
         item = normalize_catalog_item(raw, default_kind)
         if item["external_id"] and item["external_id"] in existing_ids:
+            if item.get("purchased") and upgrade_purchased_note(creator_dir, str(item["external_id"]), int(item["price_wecoin"])):
+                purchased_upgraded += 1
             skipped += 1
             continue
         if item["access"] == "收费专享":
@@ -1407,6 +1413,7 @@ def cmd_sync_catalog(args: argparse.Namespace, env: dict[str, str]) -> int:
                 "created_count": len(created),
                 "skipped_count": skipped,
                 "paid_locked_count": paid_locked,
+                "purchased_upgraded_count": purchased_upgraded,
                 "created_notes": created,
                 "overview": overview_stats,
             },
@@ -1843,6 +1850,12 @@ def cmd_ingest_downloads(args: argparse.Namespace, env: dict[str, str]) -> int:
             continue
         parsed_author, raw_title, _spec = parse_download_filename(mp4.name)
         author = args.author or parsed_author or "未分类博主"
+        # Without --author, still match against the creator folder parsed from the downloader filename,
+        # so the note gets media_local_path and the archived MP4 keeps the published date, not the download date.
+        file_creator_dir = creator_vault_dir
+        if file_creator_dir is None and vault_raw and parsed_author:
+            candidate = Path(vault_raw).expanduser().resolve() / videos_rel / PLATFORM_NAME / parsed_author
+            file_creator_dir = candidate if candidate.is_dir() else None
         if args.author and parsed_author and parsed_author != args.author:
             continue
         if not has_valid_mp4_ftyp(mp4):
@@ -1854,8 +1867,8 @@ def cmd_ingest_downloads(args: argparse.Namespace, env: dict[str, str]) -> int:
         date_prefix = date_match.group(1) if date_match else datetime.fromtimestamp(mp4.stat().st_mtime).strftime("%Y-%m-%d")
 
         matched_note: Path | None = None
-        if creator_vault_dir:
-            matched_note = find_matching_skeleton_note(creator_vault_dir, clean_title)
+        if file_creator_dir:
+            matched_note = find_matching_skeleton_note(file_creator_dir, clean_title)
             if matched_note:
                 m_date = re.match(r"^(\d{4}-\d{2}-\d{2})-", matched_note.name)
                 if m_date:
