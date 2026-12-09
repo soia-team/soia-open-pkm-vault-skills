@@ -3,6 +3,16 @@
 本文件由 soia-meta-skill-release 在每次正式发版时自动更新，与 GitHub Release 同源；
 更早的版本演进见 git 提交历史与 GitHub Releases。
 
+## v1.15.5 — 2026-12-09
+
+四件套三分夹规范、配音分幕与去水复刻门禁、零基础安装/微信重启引导及 README 补全
+
+## 新增
+- feat(pkm): 四件套三分夹规范、配音与复刻门禁、零基础引导与README补全 (#126)
+
+## 维护
+- chore(release): open next train after v1.15.4 (#125)
+
 ## v1.15.4 — 2026-12-09
 
 视频号免费回放批量自动下载、二次配音稿口播门禁与 ASR 重复幻觉自动折叠
