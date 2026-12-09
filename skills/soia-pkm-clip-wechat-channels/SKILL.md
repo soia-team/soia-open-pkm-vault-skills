@@ -5,9 +5,9 @@ dependencies:
   optional:
     - soia-pkm-transcribe-media
     - soia-pkm-maintain-vault-health
-version: 1.4.0
+version: 1.5.0
 created_at: 2026-12-08 14:40:00
-updated_at: 2026-12-09 08:35:00
+updated_at: 2026-12-09 10:05:00
 created_by: gemini-4-hydrogen
 updated_by: gemini-4-hydrogen
 ---
@@ -22,7 +22,7 @@ updated_by: gemini-4-hydrogen
 
 | 客户想要 | 技能会做 | 客户能看到 |
 |---|---|---|
-| 任何新 Agent 一键查明三服务状态 | `doctor` 统一探测 `en0_direct_proxy(2024)`、`wx_video_download(2022/2023)`、WeChat MCP 与 `omlx(21005)` 及下载队列 | 结构化 JSON 体检报告（含 `checked_at`、端口、PID、`.mp4`/`.part` 列表） |
+| 任何新 Agent 一键查明三服务状态与缺失引导 | `doctor` 统一探测 `en0_direct_proxy(2024)`、`wx_video_download(2022/2023)`、WeChat MCP 与 `omlx(21005)` 及下载队列，缺失项自动给出分步安装/证书/微信重启指引 | 结构化 JSON 体检报告（含 `checked_at`、端口、PID、`onboarding_steps`、`.mp4`/`.part` 列表） |
 | 在不改动系统全局网络的前提下启停下载服务 | `start` / `stop` 托管启动并按 PID+命令行精准停止（绝不按进程名/端口误杀其他会话） | PID 状态文件路径、监听端口、日志文件位置 |
 | 拉取某视频号博主的专辑目录与回放列表 | 调用本地 MCP 全量分页拉取公开元数据，过滤签名 CDN 直链，写入骨架笔记，并按时间与主题分类生成折叠专辑总览与多视图 `.base` | 分层 `00_专辑总览.md` 与 `.base`（默认首视图聚焦精修与待办，另附按分类/按年月/全量视图） |
 | 批量校验并排队下载下一批免费回放 | `download-batch` 自动识别并跳过收费/不可公开项（绝不绕过付费墙），回填干净分享链与互动快照后通过本地 MCP 排队下载 | 队列任务 ID、已跳过收费项清单与 `download-status` 实时进度（脱敏无签名直链） |
@@ -43,8 +43,8 @@ updated_by: gemini-4-hydrogen
 
 | 依赖 | 类型 | 说明与缺失处理 |
 |---|---|---|
-| `wx_video_download`（`ltaoo/wx_channels_download`） | 强依赖 | 本地视频号抓取与 MCP 服务（默认 `~/.local/share/wx_channels_download/`）；缺失时停止并指引用户按官方 Release 安装 |
-| 桌面端微信 + 用户自行安装的本地根证书 | 强依赖 | 仅由用户本人完成证书信任与账号登录，本技能不代执行 `sudo` 或系统安全变更 |
+| `wx_video_download`（`ltaoo/wx_channels_download`） | 强依赖 | 本地视频号抓取与 MCP 服务（默认 `~/.local/share/wx_channels_download/`，`MIT + Commons Clause v1.0`）；首次安装、证书信任与微信重启分步指南见 [references/setup-onboarding.md](references/setup-onboarding.md) |
+| 桌面端微信 + 用户自行安装的本地根证书 | 强依赖 | 仅由用户本人完成证书「始终信任」与彻底退出重启微信，本技能不代执行 `sudo` 或系统安全变更；详细步骤见 [references/setup-onboarding.md](references/setup-onboarding.md) |
 | 本机域名分流规则 + 内置 `en0_direct_proxy.py` | 可选增强 | 在已有网络分流环境下通过物理网卡直连上游避免代理回环；配置见 [references/service-topology.md](references/service-topology.md) |
 | `soia-pkm-transcribe-media` | 可选增强 | 完成下载归位后接力本地 ASR + 线上强模型终审精修 + NAS 转储 |
 
@@ -93,7 +93,7 @@ python3 scripts/wx_channels_ctl.py rebuild-overview \
 
 - 通过本地 MCP（`http://127.0.0.1:2022/mcp`）自动翻页拉取（`--limit 0` 表示全量），兼容嵌套 `data.object[]` 结构，按 `external_id` 去重且同日同名自动附加短 ID 后缀防撞名。
 - 未购买的收费粉丝专享回放仅建目录卡，标记 `access: 收费专享`、`transcribe_status: 待解锁`，**绝不绕过付费限制**。
-- `rebuild-overview` 为每条明细回填 `published_month`（`YYYY-MM`）与 `category`（尊重已有手动分类，支持可选 `--categories-json` 或同目录 `.album_categories.json` 自定义规则），生成带状态看板、按分类默认折叠目录、按年月默认折叠目录的 `00_专辑总览.md`，并刷新 `<博主>.base`（默认首视图「精修与待办」轻量秒开，另设「按分类分组」「按年月分组」「已精修图文」「已下载待转写」「收费粉丝专享」「全部回放」视图）。
+- `rebuild-overview` 为每条明细回填 `published_month`（`YYYY-MM`）与 `category`（尊重已有手动分类，支持可选 `--categories-json` 或同目录 `.album_categories.json` 自定义规则），自动发现月下三分夹（`10_去水复刻/`、`20_配音稿/`、`30_深度整理/`，兼容历史 `深度整理/`），生成带状态看板、四件套直达链接、按分类/按年月折叠目录的 `00_专辑总览.md`，并刷新 `<博主>.base`（默认首视图「精修与待办」同步挂列 `curated_note`、`cleaned_transcript`、`voiceover_script`）。
 
 ### 3. 批量排队下载免费回放与归位转写
 
@@ -119,9 +119,9 @@ python3 scripts/wx_channels_ctl.py ingest-downloads \
   [--dry-run]
 ```
 
-- `download-batch` 通过 `get_wxchannels_video_share_url` 与 `get_wxchannels_video_profile` 核验免费状态，顺带回填干净的 `https://weixin.qq.com/sph/...` 公开分享链、时长与互动快照，再调用 `download_wxchannels_video` 原生下载解密。
-- `ingest-downloads` 自动跳过仍在写入中的 `.part` 文件以及 `*-深度整理.md` / `*-配音稿.md`；将已完成的 `.mp4` 校验 `ftyp` 头后归位至 `<download_dir>/微信视频号/<博主>/<YYYY-MM-DD>-<标题>.mp4`，并回填对应骨架笔记的 `media_local_path`。
-- 随后交由 `soia-pkm-transcribe-media` 执行：**本地 `Qwen3-ASR` 逐字转写 → 线上强模型终审校勘 → 图文并茂深度整理稿与纯净二次配音稿验收 → 可选 `--archive-to` NAS 转储**。
+- `download-batch` 通过 `get_wxchannels_video_share_url` 与 `get_wxchannels_video_profile` 核验免费状态（自动过滤空档案与 `task_id: 0` 不可用项并标为 `收费专享 / 待解锁`），顺带回填干净的 `https://weixin.qq.com/sph/...` 公开分享链、时长与互动快照，再调用 `download_wxchannels_video` 原生下载解密。
+- `ingest-downloads` 自动跳过仍在写入中的 `.part` 文件及 `*-深度整理.md` / `*-配音稿.md` / `*-去水复刻.md`，匹配骨架笔记时优先命中 `transcribe_status: 未下载`（避免同标题不同日期撞车）；将已完成的 `.mp4` 校验 `ftyp` 头后归位至 `<download_dir>/微信视频号/<博主>/<YYYY-MM-DD>-<标题>.mp4`，并回填对应骨架笔记的 `media_local_path`。
+- 随后交由 `soia-pkm-transcribe-media` 执行：**本地 `Qwen3-ASR` 逐字转写 → 线上强模型终审校勘 → 四件套落盘（`10_去水复刻/` + `20_配音稿/` + `30_深度整理/`）与门禁验收 → 可选 `--archive-to` NAS 转储**。
 
 ## 验证与前向测试
 

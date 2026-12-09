@@ -416,6 +416,62 @@ class ClipWeChatChannelsTests(unittest.TestCase):
             parsed = ctl.build_parser().parse_args(["status", "--json"])
             self.assertEqual(parsed.command, "status")
 
+    def test_four_piece_dirs_same_title_priority_empty_profile_and_onboarding_steps(self) -> None:
+        import io
+        from contextlib import redirect_stdout
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            vault = root / "vault"
+            creator_dir = vault / "Videos" / "微信视频号" / "四件套博主"
+            m11 = creator_dir / "2026" / "11"
+            for sub in ("10_去水复刻", "20_配音稿", "30_深度整理"):
+                (m11 / sub).mkdir(parents=True)
+
+            # Same title on two dates: newer is already curated, older is 未下载 -> must match older!
+            newer = m11 / "2026-11-30-视频号-同名专题.md"
+            newer.write_text(
+                '---\ntags: [视频摘抄]\ntitle: "同名专题"\naccess: 免费\ntranscribe_status: 已精修\npublished_at: 2026-11-30 22:00\ncurated_note: "[[2026-11-30-视频号-同名专题-深度整理]]"\ncleaned_transcript: "[[2026-11-30-视频号-同名专题-去水复刻]]"\nvoiceover_script: "[[2026-11-30-视频号-同名专题-配音稿]]"\n---\n',
+                encoding="utf-8",
+            )
+            older = m11 / "2026-11-24-视频号-同名专题.md"
+            older.write_text(
+                '---\ntags: [视频摘抄]\ntitle: "同名专题"\naccess: 免费\ntranscribe_status: 未下载\nexternal_id: "7701"\nurl: "https://weixin.qq.com/sph/EmptyDemo"\npublished_at: 2026-11-24 22:00\n---\n',
+                encoding="utf-8",
+            )
+            (m11 / "10_去水复刻" / "2026-11-30-视频号-同名专题-去水复刻.md").write_text("---\ntags: [视频去水复刻]\n---\n", encoding="utf-8")
+            (m11 / "20_配音稿" / "2026-11-30-视频号-同名专题-配音稿.md").write_text("---\ntags: [视频配音稿]\n---\n", encoding="utf-8")
+            (m11 / "30_深度整理" / "2026-11-30-视频号-同名专题-深度整理.md").write_text("---\ntags: [视频深度整理]\n---\n", encoding="utf-8")
+
+            self.assertEqual(ctl.find_matching_skeleton_note(creator_dir, "同名专题"), older)
+
+            # Rebuild overview should discover 10_去水复刻 / 20_配音稿 / 30_深度整理 and include cleaned_transcript in .base
+            ctl.rebuild_creator_overview(vault / "Videos", "四件套博主")
+            ov = (creator_dir / "00_专辑总览.md").read_text(encoding="utf-8")
+            self.assertIn("2026/11/10_去水复刻/2026-11-30-视频号-同名专题-去水复刻|1:1去水复刻", ov)
+            self.assertIn("2026/11/20_配音稿/2026-11-30-视频号-同名专题-配音稿|二次配音稿", ov)
+            self.assertIn("2026/11/30_深度整理/2026-11-30-视频号-同名专题-深度整理|", ov)
+            base_txt = (creator_dir / "四件套博主.base").read_text(encoding="utf-8")
+            self.assertIn("note.cleaned_transcript:", base_txt)
+
+            # Empty / deleted profile must be treated as unavailable (not free!)
+            is_free, _, _, _ = ctl.inspect_profile_free_status({"data": {"object": {"title": None, "has_url": False}}})
+            self.assertFalse(is_free)
+
+            # Doctor emits actionable onboarding_steps when binary is missing
+            buf = io.StringIO()
+            ns = ctl.build_parser().parse_args(["doctor", "--json"])
+            with mock.patch.object(ctl, "tcp_port_open", return_value=False), mock.patch.object(
+                ctl, "probe_omlx", return_value={"reachable": False}
+            ):
+                with redirect_stdout(buf):
+                    ctl.cmd_doctor(ns, {"WX_CHANNELS_HOME": str(root / "missing_home")}, None)
+            doc = json.loads(buf.getvalue())
+            steps = [s["step"] for s in doc["onboarding_steps"]]
+            self.assertIn("install_wx_video_download", steps)
+            self.assertIn("prepare_or_wake_omlx", steps)
+
     def test_video_skills_contain_no_restricted_network_brand_terms(self) -> None:
         import re
 
