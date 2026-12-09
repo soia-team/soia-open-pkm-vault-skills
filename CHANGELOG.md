@@ -3,6 +3,16 @@
 本文件由 soia-meta-skill-release 在每次正式发版时自动更新，与 GitHub Release 同源；
 更早的版本演进见 git 提交历史与 GitHub Releases。
 
+## v1.15.4 — 2026-12-09
+
+视频号免费回放批量自动下载、二次配音稿口播门禁与 ASR 重复幻觉自动折叠
+
+## 新增
+- feat(pkm): 视频号批量自动下载、配音稿口播门禁与 ASR 重复幻觉折叠 (#122)
+
+## 维护
+- chore(release): open next train after v1.15.3 (#121)
+
 ## v1.15.3 — 2026-12-08
 
 按月深度整理目录、高保真整理要求、二次配音稿与 YouTube 官方字幕采集支持
