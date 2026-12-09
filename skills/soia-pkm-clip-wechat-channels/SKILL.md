@@ -5,11 +5,11 @@ dependencies:
   optional:
     - soia-pkm-transcribe-media
     - soia-pkm-maintain-vault-health
-version: 1.5.0
+version: 1.6.0
 created_at: 2026-12-08 14:40:00
-updated_at: 2026-12-09 10:05:00
+updated_at: 2026-12-09 15:43:00
 created_by: gemini-4-hydrogen
-updated_by: gemini-4-hydrogen
+updated_by: claude-opus-5-5
 ---
 
 # soia-pkm-clip-wechat-channels
@@ -24,7 +24,7 @@ updated_by: gemini-4-hydrogen
 |---|---|---|
 | 任何新 Agent 一键查明三服务状态与缺失引导 | `doctor` 统一探测 `en0_direct_proxy(2024)`、`wx_video_download(2022/2023)`、WeChat MCP 与 `omlx(21005)` 及下载队列，缺失项自动给出分步安装/证书/微信重启指引 | 结构化 JSON 体检报告（含 `checked_at`、端口、PID、`onboarding_steps`、`.mp4`/`.part` 列表） |
 | 在不改动系统全局网络的前提下启停下载服务 | `start` / `stop` 托管启动并按 PID+命令行精准停止（绝不按进程名/端口误杀其他会话） | PID 状态文件路径、监听端口、日志文件位置 |
-| 拉取某视频号博主的专辑目录与回放列表 | 调用本地 MCP 全量分页拉取公开元数据，过滤签名 CDN 直链，写入骨架笔记，并按时间与主题分类生成折叠专辑总览与多视图 `.base` | 分层 `00_专辑总览.md` 与 `.base`（默认首视图聚焦精修与待办，另附按分类/按年月/全量视图） |
+| 拉取某视频号博主的专辑目录与回放列表 | 调用本地 MCP 全量分页拉取公开元数据，过滤签名 CDN 直链，写入骨架笔记，并生成极简看板式 `00_专辑总览.md` 与多视图 `.base` | 精简 `00_专辑总览.md`（状态看板 + 四件套表格 + 分类统计 + 嵌入 `.base`）与多视图 `.base` |
 | 批量校验并排队下载下一批免费回放 | `download-batch` 自动识别并跳过收费/不可公开项（绝不绕过付费墙），回填干净分享链与互动快照后通过本地 MCP 排队下载 | 队列任务 ID、已跳过收费项清单与 `download-status` 实时进度（脱敏无签名直链） |
 | 归位微信里刚下载好的 MP4 并触发转写精修 | `ingest-downloads` 跳过正在下载的 `.part`，把完成的 `<博主>_<标题>_<spec>.mp4` 归位并输出待转写清单 | 归位后的本地 MP4 路径与衔接 `soia-pkm-transcribe-media` 的下一步命令 |
 
@@ -92,8 +92,8 @@ python3 scripts/wx_channels_ctl.py rebuild-overview \
 ```
 
 - 通过本地 MCP（`http://127.0.0.1:2022/mcp`）自动翻页拉取（`--limit 0` 表示全量），兼容嵌套 `data.object[]` 结构，按 `external_id` 去重且同日同名自动附加短 ID 后缀防撞名。
-- 未购买的收费粉丝专享回放仅建目录卡，标记 `access: 收费专享`、`transcribe_status: 待解锁`，**绝不绕过付费限制**。
-- `rebuild-overview` 为每条明细回填 `published_month`（`YYYY-MM`）与 `category`（尊重已有手动分类，支持可选 `--categories-json` 或同目录 `.album_categories.json` 自定义规则），自动发现月下三分夹（`10_去水复刻/`、`20_配音稿/`、`30_深度整理/`，兼容历史 `深度整理/`），生成带状态看板、四件套直达链接、按分类/按年月折叠目录的 `00_专辑总览.md`，并刷新 `<博主>.base`（默认首视图「精修与待办」同步挂列 `curated_note`、`cleaned_transcript`、`voiceover_script`）。
+- 未购买的收费粉丝专享回放仅建目录卡，标记 `access: 收费专享`、`transcribe_status: 待解锁`，**绝不绕过付费限制**；本账号**已购买**但桌面端仅提示「可在手机上查看」的回放标记为 `已购待录音`，由本人在手机上播放并录音后用 `transcribe --note <骨架> --media <录音.m4a>` 接力（步骤与边界见 [references/paid-and-safety-policy.md](references/paid-and-safety-policy.md)）。
+- `rebuild-overview` 为每条明细回填 `published_month`（`YYYY-MM`）与 `category`（尊重已有手动分类，支持可选 `--categories-json` 或同目录 `.album_categories.json` 自定义规则），自动发现月下三分夹（`10_去水复刻/`、`20_配音稿/`、`30_深度整理/`，兼容历史 `深度整理/`），生成极简看板式 `00_专辑总览.md`（状态 KPI + 已完成四件套紧凑表格 + 分类汇总 + 嵌入 `<博主>.base` + 折叠约定入口，不再与 `.base` 重复堆叠数百条静态折叠列表），并刷新 `<博主>.base`（默认首视图「精修与待办」同步挂列 `curated_note`、`cleaned_transcript`、`voiceover_script`）。
 
 ### 3. 批量排队下载免费回放与归位转写
 
