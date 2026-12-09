@@ -6,9 +6,9 @@ dependencies:
     - soia-pkm-transform-article-visual
     - soia-pkm-transform-article-notebooklm
     - soia-pkm-maintain-vault-health
-version: 1.4.0
+version: 1.5.0
 created_at: 2026-12-08 14:40:00
-updated_at: 2026-12-09 08:35:00
+updated_at: 2026-12-09 10:05:00
 created_by: gemini-4-hydrogen
 updated_by: gemini-4-hydrogen
 ---
@@ -23,9 +23,9 @@ updated_by: gemini-4-hydrogen
 
 | 客户想要 | 技能会做 | 客户能看到 |
 |---|---|---|
-| 检查或拉起本地转写引擎（SoiaDeck `omlx`） | 检测 `ffmpeg`、`omlx` 端口与已加载 ASR/LLM 模型，空闲休眠时自动唤醒 | JSON 体检表（含 `checked_at`、模型清单与就绪状态） |
+| 检查或拉起本地转写引擎（SoiaDeck `omlx`） | 检测 `ffmpeg`、`omlx` 端口与已加载 ASR/LLM 模型，空闲休眠时自动唤醒，缺项时输出分步准备清单 | JSON 体检表（含 `checked_at`、模型清单、`onboarding_steps` 与就绪状态） |
 | 把长视频/音频转为原始逐字稿明细 | `ffmpeg` 抽 16kHz 单声道 MP3 + 静音感知分段 + JSONL 断点续传转写 + 本地粗纲（可选） | 带时间戳的原始逐字稿 Markdown 笔记 + 本地 MP4/MP3 索引 |
-| 由线上强模型终审并整理成图文并茂深度稿 | 逐段核查 ASR 同音错词与本地粗纲偏差、去口水化成文、补扩展阅读与行动清单、渲染 2–3 张高清信息图并视觉验收 | 独立的 `-深度整理.md` 笔记（双链回原始逐字稿，原始原音一字不改） |
+| 由线上强模型终审并产出标准「四件套」 | 逐段核查 ASR 错词，按月三分夹产出「`10_去水复刻` 1:1 高保真复刻 + `20_配音稿` 方案 B 分幕完整口播 + `30_深度整理` 图文大纲与 2x 信息图」；批量 ≥3 条默认派独立干净上下文子 Agent 并行省 80%+ `cache_read` | 互链四件套（原始原音一字不改，全部通过 `lint-curated` / `lint-voiceover` / `lint-cleaned`） |
 | 将本地大体积 MP4/MP3 转储至 NAS / 共享盘 | 计算 SHA-256 校验后复制至 `--archive-to` 目录并回填 `archive_storage_path`（默认保留本地副本） | 校验清单与已回填的笔记 frontmatter |
 
 ### 客户如何使用
@@ -93,16 +93,18 @@ python3 scripts/media_pipeline.py transcribe \
 
 1. **逐段终审**：通读完整 `## 原始逐字稿`，核查专有名词、地名、金融/专业术语同音错词，以及本地粗纲是否存在语义反转、数据遗漏或未披露的商业引流边界。
 2. **保护原音明细**：**绝不篡改原始笔记中的 `## 原始逐字稿` 正文**；仅修正粗纲中的明确语义错误，并在原始笔记中追加折叠的 `## 线上模型校勘表` 与 `curated_note` 双链。
-3. **产出高保真深度整理稿与可选二次配音稿（落盘 `<YYYY>/<MM>/深度整理/`）**：写前按每 10 分钟切片做全篇议题覆盘，高保真完整保留原文主要论证、逐城/逐县细节、数据、案例与比喻（去口水不砍干货、绝不过度概括）；精修稿写入 `<博主目录>/<YYYY>/<MM>/深度整理/`（配图路径 `../../../_配图/<slug>/...`），硬底线守牢——**不露制作流程/ASR/模型名/时间戳口水话**、**扩展阅读与原话明确区分**、**`## 我的看法` 永远留空**。若用户需要二次配音/提词/TTS，同步在同目录产出纯净无符号干扰的 `-配音稿.md`（见 [assets/voiceover-script.template.md](assets/voiceover-script.template.md)）并回填 `voiceover_script` 双链；YouTube 链接采集与官方字幕直入见 [references/youtube-ingest.md](references/youtube-ingest.md)。
-4. **按需配图与轻量门禁验收**：长内容推荐配 1 张全篇思维导图 + 1–3 张高价值信息图（克制画图，不每表必画）；可直接套用内置默认渲染器 `scripts/render_curated_visuals.py`（支持 `mindmap` / `overview` / `data_board` / `roadmap`，其中 `roadmap.tiers` 支持 `tone: danger|warn|info|success` 精准控制色阶与勾选/叉号图标），也可按题材自由设计版式或经用户授权调用 `soia-pkm-transform-article-notebooklm` / `soia-pkm-transform-article-visual`。落盘前跑一次 `lint-curated` 核对硬底线：
+3. **产出高保真四件套（按月三分夹落盘）**：写前按每 10 分钟切片覆盘逐字稿，分别落盘 `<YYYY>/<MM>/10_去水复刻/*-去水复刻.md`（1:1 去水高保真复刻，[cleaned-transcript.template.md](assets/cleaned-transcript.template.md)）、`<YYYY>/<MM>/20_配音稿/*-配音稿.md`（方案 B 按模块 `### 第一幕`~`### 第N幕` 完整口播，长视频目标 5,000–8,000 汉字，[voiceover-script.template.md](assets/voiceover-script.template.md)）、`<YYYY>/<MM>/30_深度整理/*-深度整理.md`（图文大纲深度整理，配图 `../../../_配图/<slug>/...`），并在四稿 frontmatter 互填 `source_note` / `curated_note` / `cleaned_transcript` / `voiceover_script`。批量处理 ≥3 条时，默认按条或小批派发独立干净上下文的子 Agent 并行写稿，主控每 5 条建议 `/compact` 以削减 80%–90% `cache_read` 成本；YouTube 链接采集与官方字幕直入见 [references/youtube-ingest.md](references/youtube-ingest.md)。
+4. **按需配图与三稿门禁验收**：长内容推荐配 1 张全篇思维导图 + 1–3 张高价值信息图（可直接套用 `scripts/render_curated_visuals.py`，支持 `mindmap` / `overview` / `data_board` / `roadmap`）。落盘前跑三稿门禁核对硬底线：
 
 ```bash
 # 可选：快速套用默认视觉渲染器（不强制唯一画风）
 python3 scripts/render_curated_visuals.py --spec <spec.json> --out-dir <album-dir>/_配图/<slug>
-# 必跑：仅拦截过程口水话、图放错章节、代写观点等硬伤，样式建议仅作 warnings
+# 必跑 1：大纲深度整理门禁（拦截过程口水话、图放错章节、引号粗体断裂、代写观点）
 python3 scripts/media_pipeline.py lint-curated --note <curated-note.md> --json
-# 若产出二次配音稿：必跑口播纯净度检查并自动同步实测汉字数与语速时长
-python3 scripts/media_pipeline.py lint-voiceover --note <voiceover-note.md> --fix-count --json
+# 必跑 2：二次配音稿纯净度 + 分幕/字数检查（长视频可加 --min-acts 3 --min-chars 4000）
+python3 scripts/media_pipeline.py lint-voiceover --note <voiceover-note.md> --fix-count [--min-acts 3 --min-chars 4000] --json
+# 必跑 3：1:1 去水高保真复刻纯净度与留存比例检查
+python3 scripts/media_pipeline.py lint-cleaned --note <cleaned-note.md> [--source-raw <raw-note.md>] --json
 ```
 
 ### 第 3 段：视频馆 5 段入库与可选 NAS 转储

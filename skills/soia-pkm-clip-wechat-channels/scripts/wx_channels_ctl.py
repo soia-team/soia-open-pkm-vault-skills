@@ -289,6 +289,8 @@ def render_creator_base_yaml(author: str) -> str:
             "    displayName: 视频笔记",
             "  note.curated_note:",
             "    displayName: 图文精修稿",
+            "  note.cleaned_transcript:",
+            "    displayName: 1:1去水复刻",
             "  note.voiceover_script:",
             "    displayName: 二次配音稿",
             "  note.category:",
@@ -318,6 +320,7 @@ def render_creator_base_yaml(author: str) -> str:
             "    order:",
             "      - file.name",
             "      - curated_note",
+            "      - cleaned_transcript",
             "      - voiceover_script",
             "      - category",
             "      - transcribe_status",
@@ -349,6 +352,7 @@ def render_creator_base_yaml(author: str) -> str:
             "    order:",
             "      - file.name",
             "      - curated_note",
+            "      - cleaned_transcript",
             "      - voiceover_script",
             "      - category",
             "      - transcribe_status",
@@ -365,6 +369,7 @@ def render_creator_base_yaml(author: str) -> str:
             "    order:",
             "      - file.name",
             "      - curated_note",
+            "      - cleaned_transcript",
             "      - voiceover_script",
             "      - category",
             "      - duration_min",
@@ -781,11 +786,20 @@ def rebuild_creator_overview(
         p.stem: p.relative_to(creator_dir).with_suffix("").as_posix()
         for p in sorted(creator_dir.rglob("*-配音稿.md"))
     }
+    cleaned_index: dict[str, str] = {
+        p.stem: p.relative_to(creator_dir).with_suffix("").as_posix()
+        for p in sorted(creator_dir.rglob("*-去水复刻.md"))
+    }
 
     records: list[dict[str, object]] = []
     updated_notes = 0
     for md in sorted(creator_dir.rglob("*.md")):
-        if md.name == "00_专辑总览.md" or md.name.endswith("-深度整理.md") or md.name.endswith("-配音稿.md"):
+        if (
+            md.name == "00_专辑总览.md"
+            or md.name.endswith("-深度整理.md")
+            or md.name.endswith("-配音稿.md")
+            or md.name.endswith("-去水复刻.md")
+        ):
             continue
         text = md.read_text(encoding="utf-8", errors="ignore")
         if "视频摘抄" not in text[:500]:
@@ -800,6 +814,7 @@ def rebuild_creator_overview(
         status = extract_frontmatter_field(text, "transcribe_status") or ("待解锁" if access == "收费专享" else "未下载")
         curated_note = extract_frontmatter_field(text, "curated_note")
         voiceover_note = extract_frontmatter_field(text, "voiceover_script")
+        cleaned_note = extract_frontmatter_field(text, "cleaned_transcript")
         duration_raw = extract_frontmatter_field(text, "duration_min")
         topics = extract_frontmatter_topics(text)
         existing_cat = extract_frontmatter_field(text, "category")
@@ -830,6 +845,8 @@ def rebuild_creator_overview(
                 curated_rel = curated_index[stem_key]
             elif "/" in clean_cur:
                 curated_rel = clean_cur
+            elif (md.parent / "30_深度整理" / f"{clean_cur}.md").is_file():
+                curated_rel = (md.parent / "30_深度整理" / clean_cur).relative_to(creator_dir).as_posix()
             elif (md.parent / "深度整理" / f"{clean_cur}.md").is_file():
                 curated_rel = (md.parent / "深度整理" / clean_cur).relative_to(creator_dir).as_posix()
             elif (creator_dir / "10_深度整理" / f"{clean_cur}.md").is_file():
@@ -844,10 +861,26 @@ def rebuild_creator_overview(
                 voiceover_rel = voiceover_index[vo_stem]
             elif "/" in clean_vo:
                 voiceover_rel = clean_vo
+            elif (md.parent / "20_配音稿" / f"{clean_vo}.md").is_file():
+                voiceover_rel = (md.parent / "20_配音稿" / clean_vo).relative_to(creator_dir).as_posix()
             elif (md.parent / "深度整理" / f"{clean_vo}.md").is_file():
                 voiceover_rel = (md.parent / "深度整理" / clean_vo).relative_to(creator_dir).as_posix()
         elif f"{md.stem}-配音稿" in voiceover_index:
             voiceover_rel = voiceover_index[f"{md.stem}-配音稿"]
+        cleaned_rel = ""
+        if cleaned_note:
+            clean_cl = cleaned_note.strip().strip("[]").split("|", 1)[0]
+            cl_stem = Path(clean_cl).stem
+            if cl_stem in cleaned_index:
+                cleaned_rel = cleaned_index[cl_stem]
+            elif "/" in clean_cl:
+                cleaned_rel = clean_cl
+            elif (md.parent / "10_去水复刻" / f"{clean_cl}.md").is_file():
+                cleaned_rel = (md.parent / "10_去水复刻" / clean_cl).relative_to(creator_dir).as_posix()
+            elif (md.parent / "深度整理" / f"{clean_cl}.md").is_file():
+                cleaned_rel = (md.parent / "深度整理" / clean_cl).relative_to(creator_dir).as_posix()
+        elif f"{md.stem}-去水复刻" in cleaned_index:
+            cleaned_rel = cleaned_index[f"{md.stem}-去水复刻"]
         records.append(
             {
                 "title": title,
@@ -861,6 +894,7 @@ def rebuild_creator_overview(
                 "duration_min": duration_raw,
                 "curated_rel": curated_rel,
                 "voiceover_rel": voiceover_rel,
+                "cleaned_rel": cleaned_rel,
             }
         )
 
@@ -947,9 +981,10 @@ def rebuild_creator_overview(
     if curated_recs:
         for r in curated_recs:
             cur_target = str(r["curated_rel"] or r["rel"])
+            cl_part = f" ｜ 📑 [[{r['cleaned_rel']}|1:1去水复刻]]" if r.get("cleaned_rel") else ""
             vo_part = f" ｜ 🎙️ [[{r['voiceover_rel']}|二次配音稿]]" if r.get("voiceover_rel") else ""
             lines.append(
-                f"- `{str(r['published_at'])[:10]}` · `[{r['category']}]` [[{cur_target}|{r['title']}（图文深度整理）]]{vo_part}（原始逐字稿：[[{r['rel']}|原文]]）"
+                f"- `{str(r['published_at'])[:10]}` · `[{r['category']}]` [[{cur_target}|{r['title']}（图文深度整理）]]{cl_part}{vo_part}（原始逐字稿：[[{r['rel']}|原文]]）"
             )
     else:
         lines.append("- （暂无已完成图文精修的视频）")
@@ -1102,17 +1137,56 @@ def cmd_doctor(args: argparse.Namespace, env: dict[str, str], config_file: Path 
             elif item.is_file() and item.suffix.lower() == ".part":
                 active_part.append(item.name)
 
+    omlx_info = probe_omlx(omlx_url)
+    wx_bin_ok = (wx_home / "wx_video_download").is_file()
+    direct_up = tcp_port_open(direct_port)
+    proxy_up = tcp_port_open(proxy_port)
+    onboarding_steps: list[dict[str, str]] = []
+    if not wx_bin_ok:
+        onboarding_steps.append(
+            {
+                "step": "install_wx_video_download",
+                "summary": "下载并安装开源工具 ltaoo/wx_channels_download 到 WX_CHANNELS_HOME（默认 ~/.local/share/wx_channels_download/）",
+                "doc": "references/setup-onboarding.md#第-1-步安装本地下载器-wx_video_download",
+            }
+        )
+    if wx_bin_ok and (not direct_up or not proxy_up or not mcp_listening):
+        onboarding_steps.append(
+            {
+                "step": "start_local_services",
+                "summary": "运行 `python3 scripts/wx_channels_ctl.py start --json` 拉起物理网卡直连与 wx_video_download（首次需先初始化 config.yaml）",
+                "doc": "references/setup-onboarding.md#第-2-步初始化-configyaml",
+            }
+        )
+    if mcp_listening and not wx_status.get("available"):
+        onboarding_steps.append(
+            {
+                "step": "trust_cert_and_restart_wechat",
+                "summary": "确认用户本人已在系统钥匙串将根证书设为「始终信任」，然后彻底退出桌面端微信（macOS ⌘Q）并重新打开视频号窗口",
+                "doc": "references/setup-onboarding.md#第-3-步信任本地根证书并彻底重启微信",
+            }
+        )
+    if not omlx_info.get("reachable"):
+        onboarding_steps.append(
+            {
+                "step": "prepare_or_wake_omlx",
+                "summary": "本地转写服务未唤醒：执行 `media_pipeline.py ensure-omlx --json` 或按指引安装 ffmpeg 与 Qwen3-ASR 模型",
+                "doc": "references/setup-onboarding.md#第-4-步安装本地音视频转写与配图依赖供-soia-pkm-transcribe-media",
+            }
+        )
+
     report = {
         "checked_at": now_rfc3339(),
         "config_file_found": bool(config_file),
         "wx_channels_home_exists": wx_home.is_dir(),
-        "wx_binary_exists": (wx_home / "wx_video_download").is_file(),
+        "wx_binary_exists": wx_bin_ok,
         "services": {
-            "en0_direct_proxy": {"port": direct_port, "listening": tcp_port_open(direct_port)},
-            "wx_video_download_proxy": {"port": proxy_port, "listening": tcp_port_open(proxy_port)},
+            "en0_direct_proxy": {"port": direct_port, "listening": direct_up},
+            "wx_video_download_proxy": {"port": proxy_port, "listening": proxy_up},
             "wx_video_download_mcp": {"port": mcp_port, "listening": mcp_listening, "status": wx_status},
-            "soiadeck_omlx": probe_omlx(omlx_url),
+            "soiadeck_omlx": omlx_info,
         },
+        "onboarding_steps": onboarding_steps,
         "recorded_pids": recorded_pids,
         "downloads": {
             "completed_top_level_mp4_count": len(completed_mp4),
@@ -1366,13 +1440,29 @@ def find_matching_skeleton_note(creator_dir: Path, title: str) -> Path | None:
     if not creator_dir.is_dir():
         return None
     norm = re.sub(r"\s+", "", title).lower()
+    if not norm:
+        return None
+    fallback: Path | None = None
     for md in sorted(creator_dir.rglob("*.md"), reverse=True):
-        if md.name == "00_专辑总览.md" or md.name.endswith("-深度整理.md") or md.name.endswith("-配音稿.md"):
+        if (
+            md.name == "00_专辑总览.md"
+            or md.name.endswith("-深度整理.md")
+            or md.name.endswith("-配音稿.md")
+            or md.name.endswith("-去水复刻.md")
+        ):
             continue
         stem_norm = re.sub(r"\s+", "", md.stem).lower()
-        if norm and norm in stem_norm:
+        if norm not in stem_norm:
+            continue
+        text = md.read_text(encoding="utf-8", errors="ignore")
+        if md.name.startswith("99_") or "成本账单" in text[:300]:
+            continue
+        status = extract_frontmatter_scalar(text, "transcribe_status")
+        if status == "未下载":
             return md
-    return None
+        if fallback is None:
+            fallback = md
+    return fallback
 
 
 DOWNLOAD_TASK_STATUS_LABELS: dict[int, str] = {
@@ -1478,7 +1568,12 @@ def collect_free_download_candidates(creator_dir: Path, oldest_first: bool = Fal
     if not creator_dir.is_dir():
         return candidates
     for md in creator_dir.rglob("*.md"):
-        if md.name == "00_专辑总览.md" or md.name.endswith("-深度整理.md") or md.name.endswith("-配音稿.md"):
+        if (
+            md.name == "00_专辑总览.md"
+            or md.name.endswith("-深度整理.md")
+            or md.name.endswith("-配音稿.md")
+            or md.name.endswith("-去水复刻.md")
+        ):
             continue
         text = md.read_text(encoding="utf-8", errors="ignore")
         status = extract_frontmatter_scalar(text, "transcribe_status")
@@ -1528,6 +1623,10 @@ def inspect_profile_free_status(profile_resp: dict[str, object]) -> tuple[bool, 
         for s in (first_media.get("spec") or [])
         if isinstance(s, dict) and s.get("fileFormat")
     ]
+    # Detect empty / deleted / inaccessible profile returned by MCP when a replay is removed or locked.
+    has_media_or_id = bool(media_list or specs or duration_min > 0 or obj.get("id") or obj.get("title") or obj.get("has_url"))
+    if not has_media_or_id or (not media_list and obj.get("has_url") is False):
+        is_free = False
     stats_parts: list[str] = []
     for key, label in (("likeCount", "赞"), ("forwardCount", "转发"), ("favCount", "收藏"), ("commentCount", "评论")):
         if obj.get(key) is not None:
@@ -1661,6 +1760,18 @@ def cmd_download_batch(args: argparse.Namespace, env: dict[str, str]) -> int:
         task_info = dl_resp.get("task") if isinstance(dl_resp.get("task"), dict) else {}
         task_ids = dl_resp.get("ids") if isinstance(dl_resp.get("ids"), list) else []
         task_id = int(task_info.get("id") or (task_ids[0] if task_ids else 0))
+        if task_id <= 0:
+            if not args.no_mark_unavailable:
+                note_path.write_text(mark_note_paid_locked(note_path.read_text(encoding="utf-8")), encoding="utf-8")
+            locked_or_unavailable.append(
+                {
+                    "external_id": oid,
+                    "title": cand["title"],
+                    "note": str(note_path),
+                    "reason": "download_task_not_created_unavailable",
+                }
+            )
+            continue
         queued.append(
             {
                 "task_id": task_id,

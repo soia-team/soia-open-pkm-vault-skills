@@ -790,13 +790,43 @@ def cmd_doctor(args: argparse.Namespace, env: dict[str, str], config_file: Path 
     llm_model = args.llm_model or env.get("SOIA_OMLX_LLM_MODEL", DEFAULT_LLM_MODEL)
     soiadeck_bin = env.get("SOIA_SOIADECK_BIN", "soiadeck")
 
+    ffmpeg_ok = bool(shutil.which("ffmpeg"))
+    ffprobe_ok = bool(shutil.which("ffprobe"))
+    soiadeck_ok = bool(shutil.which(soiadeck_bin))
     reachable, models, err = probe_omlx_models(base_url)
+    onboarding_steps: list[dict[str, str]] = []
+    if not ffmpeg_ok or not ffprobe_ok:
+        onboarding_steps.append(
+            {
+                "step": "install_ffmpeg",
+                "summary": "安装 ffmpeg 与 ffprobe（macOS: `brew install ffmpeg`；Ubuntu: `sudo apt install ffmpeg`；Windows: `winget install Gyan.FFmpeg`）",
+            }
+        )
+    if not reachable:
+        onboarding_steps.append(
+            {
+                "step": "start_or_wake_asr_runtime",
+                "summary": (
+                    "执行 `python3 scripts/media_pipeline.py ensure-omlx --json` 唤醒 SoiaDeck omlx"
+                    if soiadeck_ok
+                    else "安装 SoiaDeck（Apple Silicon）或配置本地 OpenAI 兼容 STT 服务（如 faster-whisper-server）并设置 SOIA_OMLX_BASE_URL"
+                ),
+            }
+        )
+    elif asr_model not in models:
+        onboarding_steps.append(
+            {
+                "step": "install_asr_model",
+                "summary": f"拉取本地 ASR 模型：例如 `soiadeck -pl llm market install mlx-community/{asr_model} --source ms --yes`",
+            }
+        )
+
     report = {
         "checked_at": now_rfc3339(),
         "config_file_found": bool(config_file),
-        "ffmpeg_available": bool(shutil.which("ffmpeg")),
-        "ffprobe_available": bool(shutil.which("ffprobe")),
-        "soiadeck_available": bool(shutil.which(soiadeck_bin)),
+        "ffmpeg_available": ffmpeg_ok,
+        "ffprobe_available": ffprobe_ok,
+        "soiadeck_available": soiadeck_ok,
         "omlx": {
             "base_url": base_url,
             "reachable": reachable,
@@ -807,6 +837,7 @@ def cmd_doctor(args: argparse.Namespace, env: dict[str, str], config_file: Path 
             "llm_model_ready": llm_model in models,
             "error": err,
         },
+        "onboarding_steps": onboarding_steps,
         "state_dir": str(resolve_state_dir()),
     }
     if args.json:
@@ -1200,8 +1231,13 @@ def sync_voiceover_char_count(note_text: str) -> tuple[str, int, float, float]:
     return updated, cjk, lo, hi
 
 
-def lint_voiceover_document(note_text: str) -> dict[str, object]:
-    """Validate pure spoken-prose voiceover script and exact CJK character count."""
+def lint_voiceover_document(
+    note_text: str,
+    *,
+    min_acts: int = 0,
+    min_chars: int = 0,
+) -> dict[str, object]:
+    """Validate pure spoken-prose voiceover script, modular acts, and exact CJK character count."""
     violations: list[dict[str, object]] = []
     warnings: list[dict[str, object]] = []
 
@@ -1220,12 +1256,16 @@ def lint_voiceover_document(note_text: str) -> dict[str, object]:
             "checked_at": now_rfc3339(),
             "ok": False,
             "cjk_chars": 0,
+            "act_count": 0,
             "estimated_min_range": "0.0–0.0",
             "violation_count": len(violations),
             "violations": violations,
             "warning_count": len(warnings),
             "warnings": warnings,
         }
+
+    act_headings = re.findall(r"^###\s+第[一二三四五六七八九十\d]+幕[：:\s].+$", section, re.MULTILINE)
+    act_count = len(act_headings)
 
     for offset, line in enumerate(section.splitlines(), start=1):
         stripped = line.strip()
@@ -1255,13 +1295,125 @@ def lint_voiceover_document(note_text: str) -> dict[str, object]:
                 "matched": f"stated={stated_chars}, actual={cjk}",
             }
         )
+    if min_acts > 0 and act_count < min_acts:
+        violations.append(
+            {
+                "source": "note",
+                "line": 0,
+                "rule": "voiceover_insufficient_acts",
+                "matched": f"acts={act_count} < min_acts={min_acts}",
+            }
+        )
+    elif act_count == 0 and cjk >= 1500:
+        warnings.append(
+            {
+                "source": "note",
+                "line": 0,
+                "rule": "voiceover_missing_modular_acts",
+                "matched": "recommended ### 第一幕..第N幕 modular headings for Plan B voiceover",
+            }
+        )
+    if min_chars > 0 and cjk < min_chars:
+        violations.append(
+            {
+                "source": "note",
+                "line": 0,
+                "rule": "voiceover_too_short",
+                "matched": f"cjk_chars={cjk} < min_chars={min_chars}",
+            }
+        )
 
     return {
         "checked_at": now_rfc3339(),
         "ok": len(violations) == 0,
         "cjk_chars": cjk,
         "stated_cjk_chars": stated_chars,
+        "act_count": act_count,
         "estimated_min_range": f"{lo:.1f}–{hi:.1f}",
+        "violation_count": len(violations),
+        "violations": violations,
+        "warning_count": len(warnings),
+        "warnings": warnings,
+    }
+
+
+CLEANED_FORBIDDEN_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("raw_timestamp", re.compile(r"\*\*\[\d{2}:\d{2}(?::\d{2})?\]\*\*|\[\d{2}:\d{2}(?::\d{2})?\]")),
+    ("live_chat_spam", re.compile(r"(?:点个[一二三四]|点[一两三五]?百个赞|点一千个赞|点亮粉丝灯牌|扣个?[一二12])")),
+    ("process_meta_asr_model", CURATED_FORBIDDEN_PATTERNS[0][1]),
+)
+
+
+def lint_cleaned_document(note_text: str, raw_note_text: str = "", *, min_ratio: float = 0.25) -> dict[str, object]:
+    """Validate 1:1 cleaned transcript purity, empty personal-view section, and optional retention ratio."""
+    violations: list[dict[str, object]] = []
+    warnings: list[dict[str, object]] = []
+
+    tags = extract_frontmatter_list(note_text, "tags")
+    if "视频去水复刻" not in tags:
+        violations.append({"source": "frontmatter", "line": 0, "rule": "missing_cleaned_tag", "matched": "tags missing 视频去水复刻"})
+
+    body = strip_frontmatter_for_lint(note_text)
+    # Strip top callout and trailing sections when measuring cleaned body content
+    body_main = body
+    tail_m = re.search(r"^##\s+(?:我的看法|关联)\s*$", body_main, re.MULTILINE)
+    if tail_m:
+        body_main = body_main[: tail_m.start()]
+    content_lines = [
+        ln
+        for ln in body_main.splitlines()
+        if ln.strip() and not ln.strip().startswith(">") and not ln.strip().startswith("#") and ln.strip() != "---"
+    ]
+    cleaned_cjk = len(re.findall(r"[\u4e00-\u9fff]", "\n".join(content_lines)))
+
+    for lineno, line in enumerate(body_main.splitlines(), start=1):
+        stripped = line.strip()
+        if not stripped or stripped.startswith(">") or stripped.startswith("#"):
+            continue
+        for rule_id, pattern in CLEANED_FORBIDDEN_PATTERNS:
+            m = pattern.search(line)
+            if m:
+                violations.append({"source": "note", "line": lineno, "rule": rule_id, "matched": m.group(0)})
+
+    # Ensure `## 我的看法` stays empty
+    op_match = re.search(r"^##\s+我的看法\s*\n(.*?)(?=^##\s+|\Z)", body, re.MULTILINE | re.DOTALL)
+    if op_match and op_match.group(1).strip():
+        violations.append({"source": "note", "line": 0, "rule": "non_empty_personal_view", "matched": op_match.group(1).strip()[:40]})
+
+    raw_cjk = 0
+    retention_ratio = 0.0
+    if raw_note_text:
+        raw_section = raw_note_text.split("## 原始逐字稿", 1)[1] if "## 原始逐字稿" in raw_note_text else raw_note_text
+        raw_section = raw_section.split("## 我的看法", 1)[0]
+        raw_section = re.sub(r"\*\*\[\d{2}:\d{2}(?::\d{2})?\]\*\*", "", raw_section)
+        raw_cjk = len(re.findall(r"[\u4e00-\u9fff]", raw_section))
+        if raw_cjk > 0:
+            retention_ratio = round(cleaned_cjk / raw_cjk, 3)
+            if retention_ratio < min_ratio:
+                violations.append(
+                    {
+                        "source": "note",
+                        "line": 0,
+                        "rule": "cleaned_over_compressed",
+                        "matched": f"ratio={retention_ratio:.1%} < min_ratio={min_ratio:.1%}",
+                    }
+                )
+            elif retention_ratio < 0.38:
+                warnings.append(
+                    {
+                        "source": "note",
+                        "line": 0,
+                        "rule": "cleaned_low_retention_ratio",
+                        "matched": f"ratio={retention_ratio:.1%} (recommended 45%-65%)",
+                    }
+                )
+
+    return {
+        "checked_at": now_rfc3339(),
+        "ok": len(violations) == 0,
+        "cleaned_cjk_chars": cleaned_cjk,
+        "raw_cjk_chars": raw_cjk,
+        "retention_ratio": retention_ratio,
         "violation_count": len(violations),
         "violations": violations,
         "warning_count": len(warnings),
@@ -1282,9 +1434,25 @@ def cmd_lint_voiceover(args: argparse.Namespace) -> int:
             note_path.write_text(updated, encoding="utf-8")
             text = updated
             fixed_count = True
-    result = lint_voiceover_document(text)
+    result = lint_voiceover_document(text, min_acts=int(args.min_acts), min_chars=int(args.min_chars))
     result["note"] = str(note_path)
     result["fixed_count"] = fixed_count
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0 if result["ok"] else 1
+
+
+def cmd_lint_cleaned(args: argparse.Namespace) -> int:
+    note_path = Path(args.note).expanduser().resolve()
+    if not note_path.is_file():
+        print(json.dumps({"ok": False, "error": f"note_not_found: {note_path}"}), file=sys.stderr)
+        return 1
+    raw_text = ""
+    if args.source_raw:
+        raw_path = Path(args.source_raw).expanduser().resolve()
+        if raw_path.is_file():
+            raw_text = raw_path.read_text(encoding="utf-8")
+    result = lint_cleaned_document(note_path.read_text(encoding="utf-8"), raw_text, min_ratio=float(args.min_ratio))
+    result["note"] = str(note_path)
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0 if result["ok"] else 1
 
@@ -1457,10 +1625,18 @@ def build_parser() -> argparse.ArgumentParser:
     p_lint.add_argument("--html-dir", default="")
     p_lint.add_argument("--json", action="store_true")
 
-    p_lvo = sub.add_parser("lint-voiceover", help="Validate spoken-prose voiceover script purity and exact CJK char count.")
+    p_lvo = sub.add_parser("lint-voiceover", help="Validate spoken-prose voiceover script purity, modular acts, and exact CJK char count.")
     p_lvo.add_argument("--note", required=True)
     p_lvo.add_argument("--fix-count", action="store_true", help="Auto-update measured CJK char count and duration range in tip callout.")
+    p_lvo.add_argument("--min-acts", type=int, default=0, help="Require at least N modular act headings (e.g. 3 for Plan B long-form voiceover).")
+    p_lvo.add_argument("--min-chars", type=int, default=0, help="Require at least N CJK characters in spoken body.")
     p_lvo.add_argument("--json", action="store_true")
+
+    p_lcl = sub.add_parser("lint-cleaned", help="Validate 1:1 cleaned transcript purity, empty opinion section, and retention ratio.")
+    p_lcl.add_argument("--note", required=True)
+    p_lcl.add_argument("--source-raw", default="", help="Optional original raw transcript path to verify retention ratio.")
+    p_lcl.add_argument("--min-ratio", type=float, default=0.25, help="Minimum cleaned/raw CJK retention ratio when --source-raw is passed.")
+    p_lcl.add_argument("--json", action="store_true")
 
     p_arc = sub.add_parser("archive", help="Copy verified MP4+MP3 to NAS/shared disk and backfill note.")
     p_arc.add_argument("--note", required=True)
@@ -1489,6 +1665,8 @@ def main() -> int:
         return cmd_lint_curated(args)
     if args.command == "lint-voiceover":
         return cmd_lint_voiceover(args)
+    if args.command == "lint-cleaned":
+        return cmd_lint_cleaned(args)
     if args.command == "archive":
         return cmd_archive(args)
     return 1

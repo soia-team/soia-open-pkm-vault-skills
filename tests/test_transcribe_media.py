@@ -496,5 +496,39 @@ curated_note: "[[整理稿]]"
         self.assertEqual(unchanged, normal)
 
 
+    def test_lint_voiceover_modular_acts_and_lint_cleaned_transcript(self) -> None:
+        raw_note = "---\ntags: [视频摘抄]\n---\n\n## 原始逐字稿\n\n**[00:00]** " + ("这是一段包含大量干货的完整演讲内容。" * 20) + "\n\n## 我的看法\n"
+        good_cleaned = (
+            "---\ntags: [视频去水复刻]\n---\n\n# 示例（1:1 去水高保真复刻）\n\n"
+            "## 一、核心主体\n\n" + ("这是一段包含大量干货的完整演讲内容。" * 12) + "\n\n## 我的看法\n\n## 关联\n"
+        )
+        bad_cleaned = (
+            "---\ntags: [视频去水复刻]\n---\n\n# 示例\n\n"
+            "**[00:00]** 大家点个一，点亮粉丝灯牌，本稿由 Qwen3-ASR 生成。\n\n## 我的看法\n\n我替用户写了观点。\n"
+        )
+        res_ok = mp.lint_cleaned_document(good_cleaned, raw_note)
+        self.assertTrue(res_ok["ok"], res_ok)
+        self.assertGreater(res_ok["retention_ratio"], 0.5)
+
+        res_bad = mp.lint_cleaned_document(bad_cleaned, raw_note)
+        self.assertFalse(res_bad["ok"])
+        bad_rules = {v["rule"] for v in res_bad["violations"]}
+        self.assertIn("raw_timestamp", bad_rules)
+        self.assertIn("live_chat_spam", bad_rules)
+        self.assertIn("process_meta_asr_model", bad_rules)
+        self.assertIn("non_empty_personal_view", bad_rules)
+        self.assertIn("cleaned_over_compressed", bad_rules)
+
+        short_vo = (
+            "---\ntags: [视频配音稿]\n---\n\n> - **篇幅与语速**：正文实测 **10 汉字**\n\n"
+            "## 配音正文\n\n### 第一幕：开篇\n\n只有十个纯汉字内容啊。\n"
+        )
+        vo_strict = mp.lint_voiceover_document(short_vo, min_acts=3, min_chars=100)
+        self.assertFalse(vo_strict["ok"])
+        strict_rules = {v["rule"] for v in vo_strict["violations"]}
+        self.assertIn("voiceover_insufficient_acts", strict_rules)
+        self.assertIn("voiceover_too_short", strict_rules)
+
+
 if __name__ == "__main__":
     unittest.main()
