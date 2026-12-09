@@ -410,6 +410,91 @@ tags: [视频精修整理]
             self.assertIn("[原视频链接](https://weixin.qq.com/sph/Clickable1)", rendered)
             self.assertIn("> - 互动快照：赞 12 ｜ 转发 34", rendered)
 
+    def test_lint_voiceover_blocks_impurities_and_fixes_exact_cjk_count(self) -> None:
+        dirty_vo = """---
+tags: [视频配音稿]
+content_kind: 二次配音稿
+source_note: "[[原始稿]]"
+curated_note: "[[整理稿]]"
+---
+
+# 示例（二次配音口播定稿）
+
+> [!tip]- 配音制作提示
+> - **使用方式**：自下方 `## 配音正文` 起为纯净口播脚本。
+> - **篇幅与语速**：正文实测 **999 汉字**；按 220–240 字/分钟测算成片约 **4.2–4.5 分钟**。
+
+## 配音正文
+
+### 第一幕：开场
+
+这是一段夹杂了 **粗体**、==高亮==、箭头 → 与 `[01:23]` 以及 [[内链]] 的脏稿。
+"""
+        bad = mp.lint_voiceover_document(dirty_vo)
+        self.assertFalse(bad["ok"])
+        rules = {v["rule"] for v in bad["violations"]}
+        self.assertTrue(
+            {
+                "markdown_bold_or_highlight",
+                "arrow_symbol",
+                "timestamp_token",
+                "wikilink_syntax",
+                "voiceover_char_count_mismatch",
+            }.issubset(rules)
+        )
+
+        clean_vo = """---
+tags: [视频配音稿]
+content_kind: 二次配音稿
+source_note: "[[原始稿]]"
+curated_note: "[[整理稿]]"
+---
+
+# 示例（二次配音口播定稿）
+
+> [!tip]- 配音制作提示
+> - **使用方式**：自下方 `## 配音正文` 起为纯净口播脚本。
+> - **篇幅与语速**：正文实测 **__CHAR_COUNT__ 汉字**；按 220–240 字/分钟测算成片约 **__MIN_RANGE__ 分钟**。
+
+## 配音正文
+
+### 第一幕：开场
+
+这是一段纯净流畅的口播正文，没有任何加粗或表格符号，可以直接放进提词器里一气呵成朗读。
+
+## 关联
+
+- 原始明细：[[原始稿]]
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            vo_file = Path(tmp) / "demo-配音稿.md"
+            vo_file.write_text(clean_vo, encoding="utf-8")
+            proc = subprocess.run(
+                [sys.executable, str(SCRIPT), "lint-voiceover", "--note", str(vo_file), "--fix-count"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            res = json.loads(proc.stdout)
+            self.assertTrue(res["ok"])
+            self.assertTrue(res["fixed_count"])
+            self.assertEqual(res["cjk_chars"], 40)
+            self.assertEqual(res["stated_cjk_chars"], 40)
+            self.assertIn("正文实测 **40 汉字**", vo_file.read_text(encoding="utf-8"))
+
+    def test_sanitize_asr_repetition_loop_collapses_hallucination_and_preserves_normal_speech(self) -> None:
+        loop_sentence = "你们大家认为我们会牺牲就业来保发展吗？"
+        hallucinated = "前面的正常句子。" + (loop_sentence * 120) + "后面的正常收尾。"
+        cleaned, dropped = mp.sanitize_asr_repetition_loop(hallucinated)
+        self.assertEqual(dropped, 119)
+        self.assertEqual(cleaned, f"前面的正常句子。{loop_sentence}后面的正常收尾。")
+
+        normal = "哈哈哈哈哈哈，对对对，对对对，对对对，对对对，对对对，来来来来来来，很重要很重要！"
+        unchanged, dropped_normal = mp.sanitize_asr_repetition_loop(normal)
+        self.assertEqual(dropped_normal, 0)
+        self.assertEqual(unchanged, normal)
+
 
 if __name__ == "__main__":
     unittest.main()
