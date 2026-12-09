@@ -1678,6 +1678,21 @@ def cmd_download_batch(args: argparse.Namespace, env: dict[str, str]) -> int:
 
     mcp_url = env.get("WX_CHANNELS_MCP_URL", DEFAULT_MCP_URL)
     dl_dir = Path(args.download_dir).expanduser().resolve() if args.download_dir else default_download_dir(env)
+    # Without a live WeChat Channels page every lookup comes back empty; marking on that would flag free replays as paid.
+    status = call_mcp_tool(mcp_url, "get_wxchannels_status", {}, timeout=15.0)
+    if not (isinstance(status, dict) and status.get("available")):
+        print(
+            json.dumps(
+                {
+                    "ok": False,
+                    "error": "wxchannels_unavailable",
+                    "hint": "在桌面端微信打开任意视频号页面（如博主主页）后重试；本次未改动任何笔记",
+                },
+                ensure_ascii=False,
+            ),
+            file=sys.stderr,
+        )
+        return 1
     candidates = collect_free_download_candidates(creator_dir, oldest_first=bool(args.oldest_first))
     batch_size = max(1, int(args.batch_size))
 
@@ -1693,7 +1708,17 @@ def cmd_download_batch(args: argparse.Namespace, env: dict[str, str]) -> int:
         share_url = str(cand["url"])
         if not share_url:
             share_resp = call_mcp_tool(mcp_url, "get_wxchannels_video_share_url", {"oid": oid}, timeout=25.0)
-            share_data = share_resp.get("data") if isinstance(share_resp.get("data"), dict) else share_resp
+            share_data = share_resp.get("data") if isinstance(share_resp, dict) else None
+            if not isinstance(share_data, dict):
+                # Tool returned nothing (session dropped mid-batch): stop instead of guessing "paid".
+                print(
+                    json.dumps(
+                        {"ok": False, "error": "share_url_lookup_failed", "external_id": oid, "queued_so_far": len(queued)},
+                        ensure_ascii=False,
+                    ),
+                    file=sys.stderr,
+                )
+                return 1
             raw_h5 = str(share_data.get("feedH5Url") or "").strip()
             if not raw_h5 and isinstance(share_data.get("urlList"), list) and share_data["urlList"]:
                 first_u = share_data["urlList"][0]

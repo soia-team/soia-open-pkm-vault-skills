@@ -357,6 +357,8 @@ class ClipWeChatChannelsTests(unittest.TestCase):
             self.assertEqual(matched, free_note)
 
             def fake_mcp(_url: str, tool_name: str, arguments: dict[str, object], timeout: float = 15.0) -> dict[str, object]:
+                if tool_name == "get_wxchannels_status":
+                    return {"available": True}
                 if tool_name == "get_wxchannels_video_share_url":
                     if arguments.get("oid") == "9001":
                         return {"data": {"urlList": []}}
@@ -396,6 +398,20 @@ class ClipWeChatChannelsTests(unittest.TestCase):
                 dry_run=False,
             )
             buf = io.StringIO()
+            # WeChat Channels page not open: must refuse and leave every note untouched.
+            before = {p: p.read_text(encoding="utf-8") for p in (locked_note, free_note)}
+            unavailable = lambda _u, tool, _a, timeout=15.0: {"available": False} if tool == "get_wxchannels_status" else {"data": None}
+            with mock.patch.object(ctl, "call_mcp_tool", side_effect=unavailable):
+                with redirect_stdout(io.StringIO()):
+                    self.assertEqual(ctl.cmd_download_batch(ns, {}), 1)
+            self.assertEqual({p: p.read_text(encoding="utf-8") for p in before}, before)
+            # Session drops mid-batch (share lookup returns null data): stop without marking anything paid.
+            dropped = lambda _u, tool, _a, timeout=15.0: {"available": True} if tool == "get_wxchannels_status" else {"data": None}
+            with mock.patch.object(ctl, "call_mcp_tool", side_effect=dropped):
+                with redirect_stdout(io.StringIO()):
+                    self.assertEqual(ctl.cmd_download_batch(ns, {}), 1)
+            self.assertEqual({p: p.read_text(encoding="utf-8") for p in before}, before)
+
             with mock.patch.object(ctl, "call_mcp_tool", side_effect=fake_mcp):
                 with redirect_stdout(buf):
                     rc = ctl.cmd_download_batch(ns, {})
