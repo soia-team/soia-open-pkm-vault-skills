@@ -3,6 +3,19 @@
 本文件由 soia-meta-skill-release 在每次正式发版时自动更新，与 GitHub Release 同源；
 更早的版本演进见 git 提交历史与 GitHub Releases。
 
+## v1.15.6 — 2026-12-09
+
+已购手机专享回放标记、三稿真人感规范、原声金句卡与 download-batch 误标防护
+
+## 新增
+- feat(pkm): 已购手机专享回放标记、三稿真人感规范、原声金句卡与配图 spec 文档
+
+## 修复
+- fix(pkm): 视频号未就绪或查询失败时 download-batch 停止，不再把免费回放误标为收费
+
+## 维护
+- chore(release): open next train after v1.15.5
+
 ## v1.15.5 — 2026-12-09
 
 四件套三分夹规范、配音分幕与去水复刻门禁、零基础安装/微信重启引导及 README 补全
