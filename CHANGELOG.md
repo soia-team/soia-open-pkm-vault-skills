@@ -3,6 +3,14 @@
 本文件由 soia-meta-skill-release 在每次正式发版时自动更新，与 GitHub Release 同源；
 更早的版本演进见 git 提交历史与 GitHub Releases。
 
+## v1.15.7 — 2026-12-10
+
+三稿真人感规范按实测完善：模板顺序、字数口径、互动词转述、配图枚举
+
+## 维护
+- docs(pkm): 按 11-23 实测反馈统一模板顺序、配音字数口径、互动词转述与配图枚举
+- chore(release): open next train after v1.15.6 (#131)
+
 ## v1.15.6 — 2026-12-09
 
 已购手机专享回放标记、三稿真人感规范、原声金句卡与 download-batch 误标防护
