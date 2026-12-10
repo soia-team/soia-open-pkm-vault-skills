@@ -6,11 +6,11 @@ dependencies:
     - soia-pkm-transform-article-visual
     - soia-pkm-transform-article-notebooklm
     - soia-pkm-maintain-vault-health
-version: 1.6.0
+version: 1.6.1
 created_at: 2026-12-08 14:40:00
-updated_at: 2026-12-09 15:43:00
+updated_at: 2026-12-10 10:10:00
 created_by: gemini-4-hydrogen
-updated_by: claude-opus-5-5
+updated_by: claude-sonnet-5-5
 ---
 
 # soia-pkm-transcribe-media
@@ -93,7 +93,7 @@ python3 scripts/media_pipeline.py transcribe \
 
 1. **逐段终审**：通读完整 `## 原始逐字稿`，核查专有名词、地名、金融/专业术语同音错词，以及本地粗纲是否存在语义反转、数据遗漏或未披露的商业引流边界。
 2. **保护原音明细**：**绝不篡改原始笔记中的 `## 原始逐字稿` 正文**；仅修正粗纲中的明确语义错误，并在原始笔记中追加折叠的 `## 线上模型校勘表` 与 `curated_note` 双链。
-3. **产出高保真四件套（按月三分夹落盘）**：写前按每 10 分钟切片覆盘逐字稿，分别落盘 `<YYYY>/<MM>/10_去水复刻/*-去水复刻.md`（1:1 去水高保真复刻，[cleaned-transcript.template.md](assets/cleaned-transcript.template.md)）、`<YYYY>/<MM>/20_配音稿/*-配音稿.md`（方案 B 按模块 `### 第一幕`~`### 第N幕` 完整口播，长视频目标 5,000–8,000 汉字，[voiceover-script.template.md](assets/voiceover-script.template.md)）、`<YYYY>/<MM>/30_深度整理/*-深度整理.md`（图文大纲深度整理，配图 `../../../_配图/<slug>/...`），并在四稿 frontmatter 互填 `source_note` / `curated_note` / `cleaned_transcript` / `voiceover_script`。批量处理 ≥3 条时，默认按条或小批派发独立干净上下文的子 Agent 并行写稿，主控每 5 条建议 `/compact` 以削减 80%–90% `cache_read` 成本；YouTube 链接采集与官方字幕直入见 [references/youtube-ingest.md](references/youtube-ingest.md)。
+3. **产出高保真四件套（按月三分夹落盘）**：写前按每 10 分钟切片覆盘逐字稿，分别落盘 `<YYYY>/<MM>/10_去水复刻/*-去水复刻.md`（1:1 去水高保真复刻，[cleaned-transcript.template.md](assets/cleaned-transcript.template.md)）、`<YYYY>/<MM>/20_配音稿/*-配音稿.md`（方案 B 按模块 `### 第一幕`~`### 第N幕` 完整口播，长视频目标 5,000–7,500 汉字，[voiceover-script.template.md](assets/voiceover-script.template.md)）、`<YYYY>/<MM>/30_深度整理/*-深度整理.md`（图文大纲深度整理，配图 `../../../_配图/<slug>/...`），并在四稿 frontmatter 互填 `source_note` / `curated_note` / `cleaned_transcript` / `voiceover_script`。批量处理 ≥3 条时，默认按条或小批派发独立干净上下文的子 Agent 并行写稿，主控每 5 条建议 `/compact` 以削减 80%–90% `cache_read` 成本；YouTube 链接采集与官方字幕直入见 [references/youtube-ingest.md](references/youtube-ingest.md)。
 4. **按需配图与三稿门禁验收**：长内容推荐配 1 张全篇思维导图 + 1–3 张高价值信息图（可直接套用 `scripts/render_curated_visuals.py`，支持 `mindmap` / `quote_card` / `overview` / `data_board` / `roadmap`，按内容挑选而非每期固定四张，字段与各列表上限见 [references/visual-spec.md](references/visual-spec.md)，超限会报错而不是悄悄丢项）。三份稿子要读得出主讲人本人的语气，写前先做「声音卡」，配音稿默认用主讲人第一人称，细则见 [editorial-curation.md](references/editorial-curation.md) 第 3.5 节。落盘前跑三稿门禁核对硬底线：
 
 ```bash
@@ -101,8 +101,8 @@ python3 scripts/media_pipeline.py transcribe \
 python3 scripts/render_curated_visuals.py --spec <spec.json> --out-dir <album-dir>/_配图/<slug>
 # 必跑 1：大纲深度整理门禁（拦截过程口水话、图放错章节、引号粗体断裂、代写观点）
 python3 scripts/media_pipeline.py lint-curated --note <curated-note.md> --json
-# 必跑 2：二次配音稿纯净度 + 分幕/字数检查（长视频可加 --min-acts 3 --min-chars 4000）
-python3 scripts/media_pipeline.py lint-voiceover --note <voiceover-note.md> --fix-count [--min-acts 3 --min-chars 4000] --json
+# 必跑 2：二次配音稿纯净度 + 分幕/字数检查（长视频用 --min-acts 4 --min-chars 4800；短视频按实际篇幅调低）
+python3 scripts/media_pipeline.py lint-voiceover --note <voiceover-note.md> --fix-count [--min-acts 4 --min-chars 4800] --json
 # 必跑 3：1:1 去水高保真复刻纯净度与留存比例检查
 python3 scripts/media_pipeline.py lint-cleaned --note <cleaned-note.md> [--source-raw <raw-note.md>] --json
 ```
