@@ -33,6 +33,7 @@
     "./skills/soia-pkm-maintain-vault-health",
     "./skills/soia-pkm-manage-vault-lifecycle",
     "./skills/soia-pkm-organize-article-moc",
+    "./skills/soia-pkm-publish-feishu-wiki",
     "./skills/soia-pkm-query-vault",
     "./skills/soia-pkm-transcribe-media",
     "./skills/soia-pkm-transform-article-notebooklm",
