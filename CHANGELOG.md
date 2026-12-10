@@ -3,6 +3,16 @@
 本文件由 soia-meta-skill-release 在每次正式发版时自动更新，与 GitHub Release 同源；
 更早的版本演进见 git 提交历史与 GitHub Releases。
 
+## v1.15.10 — 2026-12-10
+
+新增 soia-pkm-publish-feishu-wiki 飞书 Wiki 推送技能
+
+## 新增
+- feat(pkm): 新增 soia-pkm-publish-feishu-wiki 飞书 Wiki 推送技能
+
+## 维护
+- chore(release): open next train after v1.15.9 (#140)
+
 ## v1.15.9 — 2026-12-10
 
 本地 ASR 单块请求超时放宽至 300s 并增加瞬断重试
