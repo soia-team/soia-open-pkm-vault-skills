@@ -48,7 +48,7 @@ python3 scripts/render_curated_visuals.py --spec <spec.json> --out-dir <album-di
 | 字段 | 上限 | 每项结构 |
 |---|---:|---|
 | `title` / `subtitle` | — | 文本 |
-| `groups[]` | 2 | `{title, badge, unit?="%", max_value?=100, rows[{label, value, display?, note?, tone?}]}`；条宽 = `value / max_value`，绝对人数等非百分比数据务必设 `max_value` |
+| `groups[]` | 2 | `{title, badge, unit?="%", max_value?=100, rows[{label, value, display?, note?, tone?}]}`（`tone` 取 `danger` / `warn` / `info` / `success` / `neutral`，缺省 `info`）；条宽 = `value / max_value`，绝对人数等非百分比数据务必设 `max_value` |
 | `takeaways[]` | 4 | `{label, text}` |
 
 ## roadmap（行动路线）
@@ -59,5 +59,5 @@ python3 scripts/render_curated_visuals.py --spec <spec.json> --out-dir <album-di
 | `top_title` / `top_badge` | — | 上半区标题与徽标 |
 | `top_steps[]` | 4 | `{tag?, title, desc}` |
 | `tiers_title` / `tiers_badge` | — | 下半区标题与徽标 |
-| `tiers[]` | 3 | `{title, badge, hint, bullets[], footer, tone?, bullet_style?}` |
+| `tiers[]` | 3 | `{title, badge, hint, bullets[], footer, tone?, bullet_style?}`；`tone` 取 `danger` / `warn` / `info` / `success`（缺省按顺序 danger、info、success）；`bullet_style` 取 `check`（✓）或 `cross`（✗），缺省随 tone：`danger` 显示 ✗，其余显示 ✓，所以「上策」这类正面卡片若用了 `danger` 色，要显式写 `bullet_style: "check"` |
 | `avoid_pills[]` / `focus_pills[]` | — | 短语字符串 |
