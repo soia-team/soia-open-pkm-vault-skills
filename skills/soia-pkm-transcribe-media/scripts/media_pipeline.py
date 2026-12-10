@@ -127,7 +127,9 @@ def sha256_file(path: Path) -> str:
 
 
 def sanitize_filename(name: str, max_len: int = 80) -> str:
-    cleaned = re.sub(r'[\\/:*?"<>|\r\n\t]+', " ", name).strip()
+    # Strip #hashtag markers and wikilink special chars ([ ] ^) so Obsidian links never treat #tag as a heading anchor.
+    cleaned = re.sub(r"#[^\s#]+", " ", name)
+    cleaned = re.sub(r'[\\/:*?"<>|#\[\]\^\r\n\t]+', " ", cleaned).strip()
     cleaned = re.sub(r"\s+", " ", cleaned)
     return (cleaned[:max_len].rstrip(" .")) or "untitled"
 

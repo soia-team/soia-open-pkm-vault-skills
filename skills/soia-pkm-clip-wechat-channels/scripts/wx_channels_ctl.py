@@ -137,7 +137,9 @@ def default_download_dir(env: dict[str, str]) -> Path:
 
 
 def sanitize_filename(name: str, max_len: int = 80) -> str:
-    cleaned = re.sub(r'[\\/:*?"<>|\r\n\t]+', " ", name).strip()
+    # Strip #hashtag markers and wikilink special chars ([ ] ^) so Obsidian links never treat #tag as a heading anchor.
+    cleaned = re.sub(r"#[^\s#]+", " ", name)
+    cleaned = re.sub(r'[\\/:*?"<>|#\[\]\^\r\n\t]+', " ", cleaned).strip()
     cleaned = re.sub(r"\s+", " ", cleaned)
     return (cleaned[:max_len].rstrip(" .")) or "untitled"
 
@@ -1664,6 +1666,150 @@ def cmd_download_status(args: argparse.Namespace, env: dict[str, str]) -> int:
     return 0
 
 
+def cmd_clip_url(args: argparse.Namespace, env: dict[str, str]) -> int:
+    """Resolve a single WeChat Channels share/liteapp URL, create its skeleton note, and queue/wait for download."""
+    vault_raw = args.vault or env.get("OBSIDIAN_VAULT")
+    if not vault_raw:
+        print(json.dumps({"ok": False, "error": "missing_vault_path"}), file=sys.stderr)
+        return 1
+    vault = Path(vault_raw).expanduser().resolve()
+    videos_rel = args.videos_dir or env.get("OBSIDIAN_VIDEOS", DEFAULT_VIDEOS_DIR)
+    videos_root = vault / videos_rel
+    mcp_url = env.get("WX_CHANNELS_MCP_URL", DEFAULT_MCP_URL)
+    dl_dir = Path(args.download_dir).expanduser().resolve() if args.download_dir else default_download_dir(env)
+
+    status = call_mcp_tool(mcp_url, "get_wxchannels_status", {}, timeout=15.0)
+    if not (isinstance(status, dict) and status.get("available")):
+        print(
+            json.dumps(
+                {
+                    "ok": False,
+                    "error": "wxchannels_unavailable",
+                    "hint": "请在桌面端微信打开任意视频号页面后重试",
+                },
+                ensure_ascii=False,
+            ),
+            file=sys.stderr,
+        )
+        return 1
+
+    raw_url = args.url.strip()
+    prof_resp = call_mcp_tool(mcp_url, "get_wxchannels_video_profile", {"url": raw_url}, timeout=30.0)
+    data = prof_resp.get("data") if isinstance(prof_resp.get("data"), dict) else {}
+    obj = data.get("object") if isinstance(data.get("object"), dict) else {}
+    if not obj or not (obj.get("id") or obj.get("objectId")):
+        print(json.dumps({"ok": False, "error": "video_profile_unavailable", "url": sanitize_share_url(raw_url)}, ensure_ascii=False), file=sys.stderr)
+        return 1
+
+    contact = obj.get("contact") if isinstance(obj.get("contact"), dict) else {}
+    author = args.author or str(obj.get("nickname") or contact.get("nickname") or "未命名博主").strip()
+    username = str(obj.get("username") or contact.get("username") or "").strip()
+    default_kind = "直播回放" if isinstance(obj.get("liveInfo"), dict) and obj.get("liveInfo") else "短视频"
+    item = normalize_catalog_item(obj, default_kind)
+    item["url"] = sanitize_share_url(raw_url) or item["url"]
+
+    creator_dir = ensure_creator_bases(videos_root, author, username=username)
+    rules, default_cat = load_category_rules(author, getattr(args, "categories_json", ""))
+    pub = str(item["published_at"])
+    date_prefix = pub[:10] if re.match(r"^\d{4}-\d{2}-\d{2}", pub) else datetime.now().strftime("%Y-%m-%d")
+    note_dir = creator_dir / date_prefix[:4] / date_prefix[5:7]
+    note_dir.mkdir(parents=True, exist_ok=True)
+    base_stem = f"{date_prefix}-视频号-{sanitize_filename(str(item['title']))}"
+    note_path = note_dir / f"{base_stem}.md"
+
+    oid = str(item["external_id"])
+    existing_note = None
+    if oid:
+        for md in creator_dir.rglob("*.md"):
+            if any(part in FOUR_PIECE_SUBDIRS for part in md.parts):
+                continue
+            if re.search(rf'^external_id:\s*"{re.escape(oid)}"', md.read_text(encoding="utf-8", errors="ignore")[:1500], re.MULTILINE):
+                existing_note = md
+                break
+    if existing_note is not None:
+        note_path = existing_note
+    elif note_path.exists() and oid:
+        note_path = note_dir / f"{base_stem}-{oid[-6:]}.md"
+
+    if not note_path.exists():
+        cat = classify_note(str(item["title"]), [], rules, default_cat)
+        note_path.write_text(render_skeleton_note(author, item, category=cat), encoding="utf-8")
+
+    is_free, duration_min, snapshot, specs = inspect_profile_free_status(prof_resp)
+    if not is_free or item["access"] == "收费专享":
+        rebuild_creator_overview(videos_root, author, username=username)
+        print(
+            json.dumps(
+                {
+                    "ok": True,
+                    "author": author,
+                    "title": item["title"],
+                    "note": str(note_path),
+                    "queued": False,
+                    "reason": "paid_or_unavailable",
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        return 0
+
+    if not args.dry_run:
+        updated_text = update_note_source_metadata(
+            note_path.read_text(encoding="utf-8"),
+            share_url=str(item["url"]),
+            duration_min=duration_min,
+            interaction_snapshot=snapshot,
+        )
+        note_path.write_text(updated_text, encoding="utf-8")
+
+    chosen_spec = args.spec if (not specs or args.spec in specs) else specs[-1]
+    dl_args: dict[str, object] = {
+        "url": raw_url,
+        "download_dir": str(dl_dir),
+        "existing_action": "skip",
+    }
+    if chosen_spec:
+        dl_args["video_variant_spec"] = chosen_spec
+
+    task_id = 0
+    wait_result: dict[str, object] | None = None
+    if not args.dry_run:
+        dl_resp = call_mcp_tool(mcp_url, "download_wxchannels_video", dl_args, timeout=30.0)
+        task_info = dl_resp.get("task") if isinstance(dl_resp.get("task"), dict) else {}
+        task_ids = dl_resp.get("ids") if isinstance(dl_resp.get("ids"), list) else []
+        task_id = int(task_info.get("id") or (task_ids[0] if task_ids else 0))
+        if args.wait and task_id > 0:
+            wait_result = wait_for_download_tasks(
+                mcp_url,
+                [task_id],
+                timeout_sec=float(args.wait_timeout),
+                poll_interval=float(args.poll_interval),
+            )
+        rebuild_creator_overview(videos_root, author, username=username)
+
+    print(
+        json.dumps(
+            {
+                "checked_at": now_rfc3339(),
+                "ok": True,
+                "dry_run": bool(args.dry_run),
+                "author": author,
+                "external_id": oid,
+                "title": item["title"],
+                "duration_min": duration_min,
+                "spec": chosen_spec,
+                "task_id": task_id,
+                "note": str(note_path),
+                **({"wait_result": wait_result} if wait_result is not None else {}),
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
+    return 0
+
+
 def cmd_download_batch(args: argparse.Namespace, env: dict[str, str]) -> int:
     vault_raw = args.vault or env.get("OBSIDIAN_VAULT")
     if not vault_raw:
@@ -2019,6 +2165,19 @@ def build_parser() -> argparse.ArgumentParser:
     p_ds.add_argument("--page", type=int, default=1)
     p_ds.add_argument("--limit", type=int, default=10)
 
+    p_cu = sub.add_parser("clip-url", help="Resolve a single WeChat Channels share/liteapp URL, create note, and download.")
+    p_cu.add_argument("--url", required=True, help="Share or liteapp URL (weixin.qq.com/sph/... or liteapp.weixin.qq.com/...).")
+    p_cu.add_argument("--author", default="", help="Optional creator override (auto-detected from video profile).")
+    p_cu.add_argument("--vault", default="", help="Obsidian vault root.")
+    p_cu.add_argument("--videos-dir", default="", help="Relative videos root inside vault.")
+    p_cu.add_argument("--download-dir", default="", help="Download directory.")
+    p_cu.add_argument("--spec", default="xWT111", help="Preferred variant spec (default compact xWT111).")
+    p_cu.add_argument("--categories-json", default="")
+    p_cu.add_argument("--wait", action="store_true", help="Poll download-status until task completes.")
+    p_cu.add_argument("--wait-timeout", type=int, default=900)
+    p_cu.add_argument("--poll-interval", type=int, default=5)
+    p_cu.add_argument("--dry-run", action="store_true")
+
     return parser
 
 
@@ -2043,6 +2202,8 @@ def main() -> int:
         return cmd_download_batch(args, env)
     if args.command == "download-status":
         return cmd_download_status(args, env)
+    if args.command == "clip-url":
+        return cmd_clip_url(args, env)
     return 1
 
 
