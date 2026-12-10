@@ -256,7 +256,8 @@ def post_audio_chunk(
     chunk_path: Path,
     *,
     language: str = "zh",
-    timeout: float = 120.0,
+    timeout: float = 300.0,
+    retries: int = 1,
 ) -> str:
     boundary = f"----SoiaBoundary{uuid.uuid4().hex}"
     parts: list[bytes] = []
@@ -284,14 +285,25 @@ def post_audio_chunk(
     body = b"".join(parts)
 
     url = base_url.rstrip("/") + "/audio/transcriptions"
-    req = urllib.request.Request(
-        url,
-        data=body,
-        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
-        method="POST",
-    )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        payload = json.loads(resp.read().decode("utf-8"))
+    last_err: Exception | None = None
+    for attempt in range(retries + 1):
+        req = urllib.request.Request(
+            url,
+            data=body,
+            headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                payload = json.loads(resp.read().decode("utf-8"))
+                break
+        except (TimeoutError, urllib.error.URLError) as exc:
+            last_err = exc
+            if attempt >= retries:
+                raise
+    else:
+        assert last_err is not None
+        raise last_err
     return str(payload.get("text", "")).strip()
 
 
