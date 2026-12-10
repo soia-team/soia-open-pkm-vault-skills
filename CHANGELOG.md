@@ -3,6 +3,16 @@
 本文件由 soia-meta-skill-release 在每次正式发版时自动更新，与 GitHub Release 同源；
 更早的版本演进见 git 提交历史与 GitHub Releases。
 
+## v1.15.8 — 2026-12-10
+
+单条链接归档 clip-url、极简口令触发与文件名去 #话题防死链
+
+## 新增
+- feat(pkm): 新增单条链接归档 clip-url 与文件名去 #话题防死链
+
+## 维护
+- chore(release): open next train after v1.15.7 (#134)
+
 ## v1.15.7 — 2026-12-10
 
 三稿真人感规范按实测完善：模板顺序、字数口径、互动词转述、配图枚举
