@@ -1,15 +1,15 @@
 ---
 name: soia-pkm-clip-wechat-channels
-description: 托管微信视频号抓取服务（wx_video_download + en0_direct_proxy + omlx 体检）、同步博主专辑与下载归位，联动转写与线上图文精修。触发：「归档视频号博主」「同步视频号直播回放」「启动视频号下载服务」「整理刚下载的视频号视频」
+description: 托管微信视频号抓取服务（wx_video_download + en0_direct_proxy + omlx 体检）、单条链接（liteapp / sph）直接归档、同步博主专辑与下载归位，联动转写与线上图文精修。触发：「归档 <视频号链接>」「归档视频 <链接>」「归档视频号博主」「同步视频号直播回放」「启动视频号下载服务」「整理刚下载的视频号视频」
 dependencies:
   optional:
     - soia-pkm-transcribe-media
     - soia-pkm-maintain-vault-health
-version: 1.6.0
+version: 1.7.0
 created_at: 2026-12-08 14:40:00
-updated_at: 2026-12-09 15:43:00
+updated_at: 2026-12-10 11:22:00
 created_by: gemini-4-hydrogen
-updated_by: claude-opus-5-5
+updated_by: gemini-4-hydrogen
 ---
 
 # soia-pkm-clip-wechat-channels
@@ -30,6 +30,7 @@ updated_by: claude-opus-5-5
 
 ### 客户如何使用
 
+- 「归档 `https://liteapp.weixin.qq.com/...`」或「归档视频 `https://weixin.qq.com/sph/...`」（单条直达：`clip-url --wait` → `ingest-downloads` → `transcribe` → 四件套）
 - 「帮我体检微信视频号和本地转写服务的状态（`doctor`）」
 - 「启动视频号本地下载与物理网卡直连服务，全量同步博主 `<博主名>` 的直播回放目录」
 - 「按时间和分类重新整理 `<博主名>` 的 `00_专辑总览.md` 和 `.base` 视图（`rebuild-overview`）」
@@ -71,6 +72,20 @@ python3 scripts/wx_channels_ctl.py start --json
 # 下载完成后精准停服（仅停本技能记录的 PID）
 python3 scripts/wx_channels_ctl.py stop --json
 ```
+
+### 1.5 单条链接直接归档（`归档 <liteapp/sph 链接>`）
+
+当用户只给一条分享或小程序链接并说「归档 <url>」或「归档视频 <url>」时，自动完成**建骨架 + 下载 + 归位 + 本地转写 + 四件套**：
+
+```bash
+python3 scripts/wx_channels_ctl.py clip-url \
+  --url "<liteapp-or-sph-url>" \
+  --vault <vault-path> \
+  --videos-dir "<videos-rel-dir>" \
+  --wait
+```
+
+会自动解析博主昵称并按需新建 `<博主>/00_专辑总览.md` 与 `.base`，文件名自动剥离 `#话题` 防止 Obsidian 锚点死链；下完后接 `ingest-downloads` 与 `soia-pkm-transcribe-media` 即可。
 
 ### 2. 同步博主专辑目录与重建时间/分类总览
 

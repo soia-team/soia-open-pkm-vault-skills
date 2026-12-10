@@ -551,6 +551,60 @@ class ClipWeChatChannelsTests(unittest.TestCase):
             self.assertIn(f'media_local_path: "{target}"', after)
             self.assertIn("transcribe_status: 待转写", after)
 
+    def test_clip_url_and_hashtag_filename_sanitization(self) -> None:
+        import io
+        from contextlib import redirect_stdout
+        from unittest import mock
+
+        self.assertEqual(
+            ctl.sanitize_filename("请听一听一线老师的心声！#高考#高中#教育"),
+            "请听一听一线老师的心声！",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            vault = root / "vault"
+            dl_dir = root / "downloads"
+            dl_dir.mkdir()
+            url = "https://liteapp.weixin.qq.com/a/finder/wxalite123/pages/lite/feed?oid=abc&nid=def"
+
+            def fake_mcp(_url: str, tool_name: str, arguments: dict[str, object], timeout: float = 15.0) -> dict[str, object]:
+                if tool_name == "get_wxchannels_status":
+                    return {"available": True}
+                if tool_name == "get_wxchannels_video_profile":
+                    return {
+                        "data": {
+                            "object": {
+                                "id": "15063300103355632525",
+                                "nickname": "郭老师727",
+                                "username": "v2_guo@finder",
+                                "createtime": 1796549280,
+                                "objectDesc": {
+                                    "description": "请听一听一线老师的心声！#高考#高中#教育",
+                                    "media": [{"videoPlayLen": 458, "spec": [{"fileFormat": "xWR111"}]}],
+                                },
+                            }
+                        }
+                    }
+                if tool_name == "download_wxchannels_video":
+                    self.assertEqual(arguments.get("video_variant_spec"), "xWR111")
+                    return {"created": True, "ids": [25], "task": {"id": 25}}
+                raise AssertionError(f"unexpected MCP call: {tool_name}")
+
+            ns = ctl.build_parser().parse_args([
+                "clip-url", "--url", url, "--vault", str(vault), "--videos-dir", "Videos", "--download-dir", str(dl_dir)
+            ])
+            buf = io.StringIO()
+            with mock.patch.object(ctl, "call_mcp_tool", side_effect=fake_mcp):
+                with redirect_stdout(buf):
+                    rc = ctl.cmd_clip_url(ns, {})
+            self.assertEqual(rc, 0)
+            out = json.loads(buf.getvalue())
+            self.assertEqual(out["author"], "郭老师727")
+            self.assertEqual(out["task_id"], 25)
+            note_path = Path(out["note"])
+            self.assertTrue(note_path.is_file())
+            self.assertNotIn("#", note_path.name)
+
     def test_video_skills_contain_no_restricted_network_brand_terms(self) -> None:
         import re
 
