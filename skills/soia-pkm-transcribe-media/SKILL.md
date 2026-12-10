@@ -6,9 +6,9 @@ dependencies:
     - soia-pkm-transform-article-visual
     - soia-pkm-transform-article-notebooklm
     - soia-pkm-maintain-vault-health
-version: 1.6.2
+version: 1.6.3
 created_at: 2026-12-08 14:40:00
-updated_at: 2026-12-10 11:22:00
+updated_at: 2026-12-10 13:20:00
 created_by: gemini-4-hydrogen
 updated_by: gemini-4-hydrogen
 ---
