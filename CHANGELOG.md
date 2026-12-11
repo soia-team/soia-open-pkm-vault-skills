@@ -1,3 +1,13 @@
+## [1.15.15] - 2026-12-11
+
+### Added
+- `soia-pkm-profile-company` (`v1.0.0`): 企业合规尽调、三壳穿透、欠薪/强执核查与量化风控打分脚本。
+- `soia-pkm-compliance-gate` (`v1.0.0`): 国内/海外发布四层合规门禁脚本。
+
+### Changed
+- `soia-pkm-clip-youtube` (`v1.0.1`): 补齐 `.base` 四版本列与自定义作者脱敏。
+- `soia-pkm-profile-creator` (`v1.1.1`): 新增科学性、工程常识、政策原文与可证伪预测四维硬核验标准。
+
 # Changelog
 
 本文件由 soia-meta-skill-release 在每次正式发版时自动更新，与 GitHub Release 同源；
