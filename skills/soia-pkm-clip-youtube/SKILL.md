@@ -33,10 +33,25 @@ updated_by: gemini-4-neon
 | 零大文件快速拿到带时间戳逐字稿 | 优先通过 `yt-dlp` 秒扒官方/自动字幕（`.vtt`），去重清洗后直接写入 `## 原始逐字稿` | 几秒内成稿、零 GB 级视频堆积 |
 | 遇到无字幕视频也能补齐逐字稿 | 自动降级只拉纯音频（`m4a`/`mp3`），交给 `soia-pkm-transcribe-media` 走本地高精度 `Qwen3-ASR` 转写后即删音频 | 同样得到完整逐字稿，磁盘零残留 |
 
+### 客户如何使用
+
+- 「帮我同步这个 YouTube 频道的非政治类视频目录，生成总览和 `.base` 视图。」
+- 「帮我归档这个 YouTube 视频，优先直接拉字幕写成逐字稿。」
+
 ### 依赖与安装
+
+默认项目单技能：`npx skills add soia-team/soia-open-pkm-vault-skills -a <agent> -s soia-pkm-clip-youtube`（`<agent>` 换成明确宿主；仅明确选择全局时加 `-g`）。整域需明确选择：`claude plugin marketplace add soia-team/soia-open-skills && claude plugin install soia-pkm-vault@soia`（Codex 用 `codex plugin add soia-pkm-vault@soia`）。**WorkBuddy** 使用[专家安装说明](https://github.com/soia-team/soia-open-skills/blob/main/docs/install/workbuddy.md)，不由 npx 代装。上述命令不构成安装或发布授权。
 
 - **强依赖**：`yt-dlp`（macOS: `brew install yt-dlp`）、Python `3.10+`。
 - **可选依赖**：`ffmpeg` / `ffprobe` 与本地 `omlx`（仅在视频无字幕、需降级纯音频本地转写时使用）。
+
+### 私密信息与中间数据
+
+- 严禁采集、统计或存储任何政治相关内容；临时字幕文件在系统临时目录中处理完毕即自动清理；纯音频下载目录默认位于 `~/Downloads/soia-pkm-clip-youtube/`（不进入 Obsidian vault）。
+
+### 日志与完成回执
+
+每次同步或单期归档后返回结构化 JSON 回执，包含：博主名、新建笔记数、跳过的政治条目数、字幕/纯音频模式、逐字稿字数及生成文件路径。
 
 ## 核心命令
 
