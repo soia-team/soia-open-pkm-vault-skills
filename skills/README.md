@@ -2,7 +2,7 @@
 
 > Generated from `skills/*/SKILL.md` and optional `agents/openai.yaml`.
 > Do not edit by hand. Run `python3 scripts/generate_skill_catalog.py`.
-> Discoverable by `npx skills add soia-team/soia-open-pkm-vault-skills -l`: 31 skills.
+> Discoverable by `npx skills add soia-team/soia-open-pkm-vault-skills -l`: 32 skills.
 
 ## Source Fields
 
@@ -30,6 +30,7 @@
 | [`soia-pkm-clip-wechat-channels`](./soia-pkm-clip-wechat-channels/) | 托管微信视频号本地抓取与物理网卡直连服务，同步博主专辑、按时间分类构建总览并归位下载视频。 | Use soia-pkm-clip-wechat-channels: 检查视频号下载与本地转写服务状态，并同步指定博主的直播回放 |
 | [`soia-pkm-clip-x`](./soia-pkm-clip-x/) | 归档 X/Twitter 推文、thread、Article 到 Obsidian vault。基于 fxtwitter API，单条零配置；可选同步 Telegram 收藏。需要 PDF 时优先用 Obsidian 导出 | Use soia-pkm-clip-x: 归档 X/Twitter 推文、thread、Article 到 Obsidian vault。基于 fxtwitter API，单条零配置；可选同步 Telegram 收藏。需要 PDF 时优先用 Obsidian 导出 |
 | [`soia-pkm-clip-x-profile`](./soia-pkm-clip-x-profile/) | 检索并研究公开 X 账号，按条件输出摘要或 image Prompt Deck | Use soia-pkm-clip-x-profile to research a bounded public X profile window, filter by time/topic/evidence conditions, and produce a summary or explicitly route selected posts to soia-media-generate-article-image. |
+| [`soia-pkm-clip-youtube`](./soia-pkm-clip-youtube/) | 基于 yt-dlp 的 YouTube 频道与单条视频归档技能：支持整频道秒同步、政治类内容自动禁采禁统计门禁、字幕优先零大文件直采、无字幕纯音频降级转写，并生成 Obsidian 骨架笔记、00_专辑总览与 .base 视图 |  |
 | [`soia-pkm-distill-article-opinion`](./soia-pkm-distill-article-opinion/) | 把 Obsidian vault 里收藏的文章「炼」成你自己的观点。读原文 → 苏格拉底式一次抛一个问题 → 你口述回答 → AI 把你的回答整理成「我的看法」段（内容是你的，AI 只帮落文字，绝不替你想、替你写），写完给你回执。也支持主题聚合：把一个 MOC 下多篇文章的观点提炼成一篇综述 | Use soia-pkm-distill-article-opinion: 把 Obsidian vault 里收藏的文章「炼」成你自己的观点。读原文 → 苏格拉底式一次抛一个问题 → 你口述回答 → AI 把你的回答整理成「我的看法」段（内容是你的，AI 只帮落文字，绝不替你想、替你写），写完给你回执。也支持主题聚合：把一个 MOC 下多篇文章的观点提炼成一篇综述 |
 | [`soia-pkm-extract-vault-knowledge`](./soia-pkm-extract-vault-knowledge/) | 安全提炼可复用知识，同时保留原始证据、来源链接和审计边界 | Use $soia-pkm-extract-vault-knowledge to extract reusable knowledge from the whole knowledge base or selected sources without moving or rewriting the evidence. |
 | [`soia-pkm-interpret-article-analysis`](./soia-pkm-interpret-article-analysis/) | 为 vault 长文或论文生成独立 AI 解读，帮助判断是否值得深挖，且不改原文或代写用户观点 |  |

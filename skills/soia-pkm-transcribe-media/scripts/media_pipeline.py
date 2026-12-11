@@ -13,6 +13,7 @@ Supports:
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import hashlib
 import json
 import os
@@ -21,6 +22,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -43,6 +45,44 @@ DEFAULT_VIDEOS_DIR = "Videos"
 
 def now_rfc3339() -> str:
     return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def detect_hardware_profile() -> dict[str, object]:
+    """Detect local CPU/RAM profile and choose a safe default ASR chunk concurrency."""
+    cpu_cores = os.cpu_count() or 1
+    ram_gb = 0.0
+    chip = ""
+    if sys.platform == "darwin":
+        for key, attr in (("machdep.cpu.brand_string", "chip"), ("hw.memsize", "mem")):
+            proc = subprocess.run(["sysctl", "-n", key], capture_output=True, text=True, check=False)
+            if proc.returncode == 0 and proc.stdout.strip():
+                val = proc.stdout.strip()
+                if attr == "chip":
+                    chip = val
+                else:
+                    try:
+                        ram_gb = round(int(val) / (1024 ** 3), 1)
+                    except ValueError:
+                        pass
+    elif sys.platform.startswith("linux"):
+        try:
+            for line in Path("/proc/meminfo").read_text(encoding="utf-8", errors="ignore").splitlines():
+                if line.startswith("MemTotal:"):
+                    ram_gb = round(int(line.split()[1]) / (1024 ** 2), 1)
+                    break
+        except OSError:
+            pass
+
+    # Conservative sweet spot: 2 concurrent ASR chunk workers on >=24 GB & >=8-core machines
+    # (keeps M4 Max / Pro responsive while ~2x faster without any quantization/accuracy loss).
+    recommended_workers = 2 if (ram_gb >= 24.0 and cpu_cores >= 8) else 1
+    return {
+        "platform": sys.platform,
+        "chip": chip,
+        "cpu_cores": cpu_cores,
+        "ram_gb": ram_gb,
+        "recommended_asr_workers": recommended_workers,
+    }
 
 
 def now_stamp() -> str:
@@ -974,40 +1014,55 @@ def cmd_transcribe(args: argparse.Namespace, env: dict[str, str]) -> int:
     silence_points = detect_silence_points(audio_path)
     chunks = plan_chunks(duration, silence_points, target_sec=args.chunk_sec)
 
+    hw = detect_hardware_profile()
+    req_workers = int(getattr(args, "workers", 0) or 0)
+    workers = max(1, min(8, req_workers if req_workers > 0 else int(hw["recommended_asr_workers"])))
+
     started = time.time()
-    with tempfile.TemporaryDirectory(prefix="soia-transcribe-") as tmp_str:
-        tmp_dir = Path(tmp_str)
-        for idx, (start_sec, end_sec) in enumerate(chunks):
-            if idx in done_chunks:
-                continue
-            seg_path = tmp_dir / f"chunk_{idx:04d}.mp3"
-            seg_cmd = [
-                "ffmpeg",
-                "-y",
-                "-ss",
-                f"{start_sec:.3f}",
-                "-to",
-                f"{end_sec:.3f}",
-                "-i",
-                str(audio_path),
-                "-c",
-                "copy",
-                str(seg_path),
-            ]
-            subprocess.run(seg_cmd, capture_output=True, check=True)
-            raw_text = post_audio_chunk(base_url, asr_model, seg_path, language=args.language)
-            text, dropped_repeats = sanitize_asr_repetition_loop(raw_text)
-            row: dict[str, object] = {
-                "index": idx,
-                "start": round(start_sec, 2),
-                "end": round(end_sec, 2),
-                "text": text,
-            }
-            if dropped_repeats > 0:
-                row["collapsed_repeats"] = dropped_repeats
+    ckpt_lock = threading.Lock()
+
+    def _process_one_chunk(idx: int, start_sec: float, end_sec: float, tmp_dir: Path) -> None:
+        seg_path = tmp_dir / f"chunk_{idx:04d}.mp3"
+        seg_cmd = [
+            "ffmpeg",
+            "-y",
+            "-ss",
+            f"{start_sec:.3f}",
+            "-to",
+            f"{end_sec:.3f}",
+            "-i",
+            str(audio_path),
+            "-c",
+            "copy",
+            str(seg_path),
+        ]
+        subprocess.run(seg_cmd, capture_output=True, check=True)
+        raw_text = post_audio_chunk(base_url, asr_model, seg_path, language=args.language)
+        text, dropped_repeats = sanitize_asr_repetition_loop(raw_text)
+        row: dict[str, object] = {
+            "index": idx,
+            "start": round(start_sec, 2),
+            "end": round(end_sec, 2),
+            "text": text,
+        }
+        if dropped_repeats > 0:
+            row["collapsed_repeats"] = dropped_repeats
+        with ckpt_lock:
             with checkpoint.open("a", encoding="utf-8") as handle:
                 handle.write(json.dumps(row, ensure_ascii=False) + "\n")
             done_chunks[idx] = row
+
+    pending_chunks = [(idx, s, e) for idx, (s, e) in enumerate(chunks) if idx not in done_chunks]
+    with tempfile.TemporaryDirectory(prefix="soia-transcribe-") as tmp_str:
+        tmp_dir = Path(tmp_str)
+        if workers == 1 or len(pending_chunks) <= 1:
+            for idx, start_sec, end_sec in pending_chunks:
+                _process_one_chunk(idx, start_sec, end_sec, tmp_dir)
+        else:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+                futs = [pool.submit(_process_one_chunk, idx, s, e, tmp_dir) for idx, s, e in pending_chunks]
+                for fut in concurrent.futures.as_completed(futs):
+                    fut.result()
 
     ordered = [done_chunks[i] for i in sorted(done_chunks)]
     transcript_blocks = [
@@ -1645,6 +1700,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_tr.add_argument("--access", default="免费")
     p_tr.add_argument("--language", default="zh")
     p_tr.add_argument("--chunk-sec", type=float, default=60.0)
+    p_tr.add_argument("--workers", type=int, default=0, help="Concurrent ASR chunk workers (0 = auto by hardware, default 2 on >=24GB/8-core).")
     p_tr.add_argument("--base-url", default="")
     p_tr.add_argument("--asr-model", default="")
     p_tr.add_argument("--llm-model", default="")
