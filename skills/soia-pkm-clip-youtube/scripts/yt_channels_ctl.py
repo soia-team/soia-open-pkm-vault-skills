@@ -153,6 +153,12 @@ def render_creator_base_yaml(author: str) -> str:
             "properties:",
             "  file.name:",
             "    displayName: 视频笔记",
+            "  note.curated_note:",
+            "    displayName: 图文精修稿",
+            "  note.cleaned_transcript:",
+            "    displayName: 1:1去水复刻",
+            "  note.voiceover_script:",
+            "    displayName: 二次配音稿",
             "  note.published_at:",
             "    displayName: 发布日期",
             "  note.duration_min:",
@@ -163,9 +169,30 @@ def render_creator_base_yaml(author: str) -> str:
             "    displayName: 转写状态",
             "views:",
             "  - type: table",
+            "    name: 精修与待办",
+            "    filters:",
+            "      or:",
+            '        - transcribe_status == "已精修"',
+            '        - transcribe_status == "已转写"',
+            '        - transcribe_status == "待转写"',
+            "    order:",
+            "      - file.name",
+            "      - curated_note",
+            "      - cleaned_transcript",
+            "      - voiceover_script",
+            "      - transcribe_status",
+            "      - duration_min",
+            "      - published_at",
+            "    sort:",
+            "      - property: note.published_at",
+            "        direction: DESC",
+            "  - type: table",
             "    name: 全部视频",
             "    order:",
             "      - file.name",
+            "      - curated_note",
+            "      - cleaned_transcript",
+            "      - voiceover_script",
             "      - note.published_at",
             "      - note.duration_min",
             "      - note.view_count",
@@ -257,7 +284,10 @@ def rebuild_overview(creator_dir: Path, author: str, channel_url: str, skipped_p
         "",
         f"> [!summary] 已收录非政治类视频 **{len(notes)}** 条（已转写/字幕入库 **{done_cnt}** 条，合计 **{total_h} 小时**）"
         + (f"；同步时已按合规红线自动跳过政治相关条目 **{skipped_political}** 条（不统计、不采集）。" if skipped_political else "。"),
-        f"> 交互视图：[[{author}.base]]",
+        "",
+        "## 交互筛选视图",
+        "",
+        f"![[{author}.base]]",
         "",
         "## 视频列表（按发布时间倒序）",
         "",
@@ -496,19 +526,24 @@ def cmd_clip_video(args: argparse.Namespace) -> int:
 
     vault = Path(args.vault or os.environ.get("OBSIDIAN_VAULT", "")).expanduser().resolve()
     videos_rel = args.videos_dir or os.environ.get("OBSIDIAN_VIDEOS", DEFAULT_VIDEOS_DIR)
-    author = sanitize_filename(args.author or str(meta.get("channel") or meta.get("uploader") or "YouTubeCreator"), max_len=40)
+    orig_author = str(meta.get("channel") or meta.get("uploader") or "").strip()
+    anonymized = bool(args.author and orig_author and args.author != orig_author)
+    author = sanitize_filename(args.author or orig_author or "YouTubeCreator", max_len=40)
+    channel_url_out = "" if anonymized else str(meta.get("channel_url") or "")
     creator_dir = vault / videos_rel / PLATFORM_NAME / author
     date_s = format_upload_date(meta.get("upload_date") or "")
     note_dir = creator_dir / date_s[:4] / date_s[5:7]
     note_dir.mkdir(parents=True, exist_ok=True)
     note_path = note_dir / f"{date_s}-{PLATFORM_NAME}-{sanitize_filename(title)}.md"
     if not note_path.exists():
-        note_path.write_text(render_skeleton_note(meta, author, str(meta.get("channel_url") or "")), encoding="utf-8")
+        note_path.write_text(render_skeleton_note(meta, author, channel_url_out), encoding="utf-8")
 
     transcript = try_fetch_subtitles(args.url)
     audio_path: Optional[Path] = None
     mode = "subtitles"
     if transcript:
+        if anonymized and orig_author:
+            transcript = transcript.replace(orig_author, "本频道")
         txt = note_path.read_text(encoding="utf-8")
         txt = re.sub(r"^transcribe_status:\s*.*$", "transcribe_status: 已转写", txt, count=1, flags=re.M)
         txt = txt.replace("<!-- 待拉取字幕或纯音频转写 -->", transcript)
@@ -518,7 +553,7 @@ def cmd_clip_video(args: argparse.Namespace) -> int:
         dl_dir = Path(args.download_dir).expanduser().resolve() if args.download_dir else default_download_dir()
         audio_path = download_audio_only(args.url, dl_dir)
 
-    rebuild_overview(creator_dir, author, str(meta.get("channel_url") or ""))
+    rebuild_overview(creator_dir, author, channel_url_out)
     print(
         json.dumps(
             {
