@@ -3,6 +3,17 @@
 本文件由 soia-meta-skill-release 在每次正式发版时自动更新，与 GitHub Release 同源；
 更早的版本演进见 git 提交历史与 GitHub Releases。
 
+## v1.15.14 — 2026-12-11
+
+新增 soia-pkm-clip-youtube、多维统计与并发转写
+
+## 新增
+- feat(pkm): add youtube clip skill, stats metrics, and concurrent asr
+
+## 维护
+- chore(pkm): sync skill catalog and expert manifest
+- chore(release): open next train after v1.15.13 (#152)
+
 ## v1.15.13 — 2026-12-11
 
 wx-channels 新增 reset-cache 一键重置微信视频号前端注入缓存
