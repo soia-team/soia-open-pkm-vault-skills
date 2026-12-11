@@ -5,11 +5,11 @@ dependencies:
   optional:
     - soia-pkm-transcribe-media
     - soia-pkm-maintain-vault-health
-version: 1.7.0
+version: 1.7.1
 created_at: 2026-12-08 14:40:00
-updated_at: 2026-12-10 11:22:00
+updated_at: 2026-12-11 11:30:00
 created_by: gemini-4-hydrogen
-updated_by: gemini-4-hydrogen
+updated_by: claude sonnet 5.5
 ---
 
 # soia-pkm-clip-wechat-channels
@@ -72,6 +72,17 @@ python3 scripts/wx_channels_ctl.py start --json
 # 下载完成后精准停服（仅停本技能记录的 PID）
 python3 scripts/wx_channels_ctl.py stop --json
 ```
+
+也可用一键脚本（手动启停或 macOS 自启，脚本只封装上面的 `wx_channels_ctl.py`）：
+
+```bash
+bash scripts/wx_channels_service.sh start|stop|status
+bash scripts/wx_channels_service.sh print-plist            # 先预览，不落盘
+bash scripts/wx_channels_service.sh install-launchagent    # 写入 ~/Library/LaunchAgents，登录自启并每 300s 幂等补拉
+bash scripts/wx_channels_service.sh uninstall-launchagent
+```
+
+`install-launchagent` 会写用户级文件，须用户明确要求后才执行；桌面微信仍需自行保持登录并打开过任意视频号页面。
 
 ### 1.5 单条链接直接归档（`归档 <liteapp/sph 链接>`）
 
