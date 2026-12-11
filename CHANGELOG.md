@@ -3,6 +3,16 @@
 本文件由 soia-meta-skill-release 在每次正式发版时自动更新，与 GitHub Release 同源；
 更早的版本演进见 git 提交历史与 GitHub Releases。
 
+## v1.15.13 — 2026-12-11
+
+wx-channels 新增 reset-cache 一键重置微信视频号前端注入缓存
+
+## 修复
+- fix(pkm): wx-channels 新增 reset-cache 一键重置微信视频号前端注入缓存
+
+## 维护
+- chore(release): open next train after v1.15.12 (#149)
+
 ## v1.15.12 — 2026-12-11
 
 新增通用分析技能
