@@ -52,6 +52,37 @@ class TestAnalyzeCorpusStats(unittest.TestCase):
             self.assertEqual(stats["monthly"]["2026-07"]["access"], {"收费专享": 1})
             self.assertEqual(stats["late_night_22_01_share"], 1.0)
             self.assertEqual(stats["duration_stats"]["total_hours"], 3.0)
+            self.assertEqual(stats["monthly"]["2025-08"]["active_days"], 1)
+            self.assertEqual(stats["monthly"]["2025-08"]["avg_duration_min"], 120.0)
+            self.assertEqual(stats["duration_buckets"]["live_long_90_180m"], 1)
+            self.assertEqual(stats["duration_buckets"]["live_std_30_90m"], 1)
+            self.assertEqual(stats["time_slot_distribution"]["late_night_22_01"], 2)
+            self.assertEqual(stats["daily_multi_post"]["days_with_1_post"], 2)
+            self.assertEqual(len(stats["streak_and_gaps"]["long_gaps_ge_7d"]), 1)
+            self.assertIn("title_topics", stats)
+            self.assertIn("title_body_correlation", stats)
+
+    def test_title_body_correlation_and_multi_post_day(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "2026" / "11").mkdir(parents=True)
+            long_body = ("财政危机与小银行合并分析。" * 60) + ("赶紧连麦咨询私信进群，读博留学保过。" * 30)
+            (root / "2026" / "11" / "2026-11-01-视频号-小银行注销分析.md").write_text(
+                f"---\npublished_at: 2026-11-01 15:00\naccess: 免费\nduration_min: 95.0\n---\n\n## 原始逐字稿\n{long_body}\n",
+                encoding="utf-8",
+            )
+            (root / "2026" / "11" / "2026-11-01-视频号-小银行合并风险.md").write_text(
+                f"---\npublished_at: 2026-11-01 23:30\naccess: 免费\nduration_min: 80.0\n---\n\n## 原始逐字稿\n{long_body}\n",
+                encoding="utf-8",
+            )
+            stats = MOD.analyze_creator_dir(root)
+            self.assertEqual(stats["daily_multi_post"]["days_with_2_posts"], 1)
+            self.assertEqual(stats["monthly"]["2026-11"]["multi_post_days"], 1)
+            self.assertEqual(stats["title_body_correlation"]["body_samples_analyzed"], 2)
+            self.assertEqual(
+                stats["title_body_correlation"]["motif_reuse_rates"]["私域导流与连麦转化"]["share"],
+                1.0,
+            )
 
 
 if __name__ == "__main__":
