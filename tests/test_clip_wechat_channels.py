@@ -605,6 +605,38 @@ class ClipWeChatChannelsTests(unittest.TestCase):
             self.assertTrue(note_path.is_file())
             self.assertNotIn("#", note_path.name)
 
+    def test_reset_wechat_cache_removes_marker_and_is_idempotent(self) -> None:
+        import io
+        from contextlib import redirect_stdout
+
+        with tempfile.TemporaryDirectory() as tmp:
+            marker = Path(tmp) / ".wxchannels-liteapp-sdk-version"
+            marker.write_text("261123\n", encoding="utf-8")
+
+            ns = ctl.build_parser().parse_args([
+                "reset-wechat-cache",
+                "--marker-path",
+                str(marker),
+                "--skip-wechat-check",
+                "--no-restart",
+            ])
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = ctl.cmd_reset_wechat_cache(ns, {})
+            self.assertEqual(rc, 0)
+            out = json.loads(buf.getvalue())
+            self.assertTrue(out["ok"])
+            self.assertEqual(out["marker_action"], "removed")
+            self.assertFalse(marker.exists())
+
+            # Second run when marker is already absent stays idempotent.
+            buf2 = io.StringIO()
+            with redirect_stdout(buf2):
+                rc2 = ctl.cmd_reset_wechat_cache(ns, {})
+            self.assertEqual(rc2, 0)
+            out2 = json.loads(buf2.getvalue())
+            self.assertEqual(out2["marker_action"], "not_found")
+
     def test_video_skills_contain_no_restricted_network_brand_terms(self) -> None:
         import re
 

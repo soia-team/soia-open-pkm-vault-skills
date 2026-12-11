@@ -1164,10 +1164,14 @@ def cmd_doctor(args: argparse.Namespace, env: dict[str, str], config_file: Path 
             }
         )
     if mcp_listening and not wx_status.get("available"):
+        marker_exists = default_wechat_marker_path().is_file()
+        summary = "确认用户本人已在系统钥匙串将根证书设为「始终信任」，然后彻底退出桌面端微信（macOS ⌘Q）并重新打开视频号窗口"
+        if marker_exists:
+            summary += "；若微信 4.x 仍无下载按钮，执行 `bash scripts/wx_channels_service.sh reset-cache` 一键重置视频号前端缓存标记并重启下载器"
         onboarding_steps.append(
             {
                 "step": "trust_cert_and_restart_wechat",
-                "summary": "确认用户本人已在系统钥匙串将根证书设为「始终信任」，然后彻底退出桌面端微信（macOS ⌘Q）并重新打开视频号窗口",
+                "summary": summary,
                 "doc": "references/setup-onboarding.md#第-3-步信任本地根证书并彻底重启微信",
             }
         )
@@ -1296,6 +1300,180 @@ def cmd_start(args: argparse.Namespace, env: dict[str, str]) -> int:
                     "wx_proxy": tcp_port_open(proxy_port),
                     "wx_mcp": tcp_port_open(mcp_port),
                 },
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
+    return 0
+
+
+def default_wechat_marker_path() -> Path:
+    return (
+        Path.home()
+        / "Library"
+        / "Containers"
+        / "com.tencent.xinWeChat"
+        / "Data"
+        / "Documents"
+        / "app_data"
+        / "radium"
+        / "web"
+        / "profiles"
+        / ".wxchannels-liteapp-sdk-version"
+    )
+
+
+def is_wechat_running() -> bool:
+    if sys.platform != "darwin":
+        return False
+    # Check both main WeChat and WeChatAppEx/WeChatHelper subprocesses inside WeChat.app,
+    # because wx_video_download refuses to clear LiteApp SDK cache while any helper is still alive.
+    proc = subprocess.run(["pgrep", "-f", "/WeChat.app/Contents/"], capture_output=True, text=True, check=False)
+    return proc.returncode == 0 and bool(proc.stdout.strip())
+
+
+def quit_wechat_gracefully(timeout_sec: float = 10.0) -> bool:
+    if sys.platform != "darwin":
+        return False
+    subprocess.run(["osascript", "-e", 'tell application "WeChat" to quit'], capture_output=True, text=True, check=False)
+    deadline = time.monotonic() + timeout_sec
+    while time.monotonic() < deadline:
+        if not is_wechat_running():
+            return True
+        time.sleep(0.4)
+    return not is_wechat_running()
+
+
+def cmd_reset_wechat_cache(args: argparse.Namespace, env: dict[str, str]) -> int:
+    marker_path = Path(args.marker_path).expanduser() if args.marker_path else default_wechat_marker_path()
+    wechat_actions: list[str] = []
+
+    if not args.skip_wechat_check and is_wechat_running():
+        if args.quit_wechat:
+            if quit_wechat_gracefully(timeout_sec=6.0):
+                wechat_actions.append("wechat_quit_gracefully")
+            elif not args.force:
+                print(
+                    json.dumps(
+                        {
+                            "checked_at": now_rfc3339(),
+                            "ok": False,
+                            "error": "wechat_still_running",
+                            "hint": "请先彻底退出桌面端微信（⌘Q）后再重试",
+                        },
+                        ensure_ascii=False,
+                        indent=2,
+                    ),
+                    file=sys.stderr,
+                )
+                return 1
+        elif not args.force:
+            print(
+                json.dumps(
+                    {
+                        "checked_at": now_rfc3339(),
+                        "ok": False,
+                        "error": "wechat_still_running",
+                        "hint": "请先彻底退出桌面端微信（⌘Q），或追加 --quit-wechat 自动优雅退出微信后重试",
+                    },
+                    ensure_ascii=False,
+                    indent=2,
+                ),
+                file=sys.stderr,
+            )
+            return 1
+
+    marker_action = "not_found"
+    if marker_path.exists():
+        try:
+            st = marker_path.stat()
+            if hasattr(os, "getuid") and st.st_uid != os.getuid():
+                print(
+                    json.dumps(
+                        {
+                            "checked_at": now_rfc3339(),
+                            "ok": False,
+                            "error": "marker_owner_mismatch",
+                            "marker_path": str(marker_path),
+                            "hint": f"sudo chown $(whoami):staff '{marker_path}' && rm -f '{marker_path}'",
+                        },
+                        ensure_ascii=False,
+                        indent=2,
+                    ),
+                    file=sys.stderr,
+                )
+                return 1
+            marker_path.unlink()
+            marker_action = "removed"
+        except OSError as exc:
+            print(
+                json.dumps(
+                    {
+                        "checked_at": now_rfc3339(),
+                        "ok": False,
+                        "error": f"marker_remove_failed: {exc}",
+                        "marker_path": str(marker_path),
+                    },
+                    ensure_ascii=False,
+                    indent=2,
+                ),
+                file=sys.stderr,
+            )
+            return 1
+
+    restarted = False
+    if not args.no_restart:
+        proxy_port = int(env.get("WX_CHANNELS_PROXY_PORT", "2023"))
+        mcp_url = env.get("WX_CHANNELS_MCP_URL", DEFAULT_MCP_URL)
+        mcp_port = urllib.parse.urlsplit(mcp_url).port or 2022
+        state = load_service_state()
+        wx_entry = state.get("wx_video_download")
+        if isinstance(wx_entry, dict):
+            pid = int(wx_entry.get("pid", 0))
+            marker = str(wx_entry.get("marker", ""))
+            cmdline = process_command_line(pid)
+            if cmdline and (not marker or marker in cmdline):
+                try:
+                    os.kill(pid, signal.SIGTERM)
+                except OSError:
+                    pass
+                deadline = time.monotonic() + 4.0
+                while time.monotonic() < deadline and (tcp_port_open(proxy_port) or tcp_port_open(mcp_port)):
+                    time.sleep(0.2)
+            state.pop("wx_video_download", None)
+            save_service_state(state)
+
+        start_ns = argparse.Namespace(no_direct_proxy=bool(args.no_direct_proxy), json=True)
+        # Capture start output quietly by invoking start logic via helper call
+        buf_old = sys.stdout
+        import io
+        sys.stdout = io.StringIO()
+        try:
+            rc = cmd_start(start_ns, env)
+        finally:
+            sys.stdout = buf_old
+        if rc != 0:
+            return rc
+        restarted = True
+        if args.reopen_wechat:
+            # Give wx_video_download a moment to finish moving/clearing LiteApp SDK cache before WeChat launches.
+            time.sleep(2.0)
+
+    if args.reopen_wechat and sys.platform == "darwin":
+        subprocess.run(["open", "-a", "WeChat"], capture_output=True, text=True, check=False)
+        wechat_actions.append("wechat_reopened")
+
+    print(
+        json.dumps(
+            {
+                "checked_at": now_rfc3339(),
+                "ok": True,
+                "marker_path": str(marker_path),
+                "marker_action": marker_action,
+                "restarted_wx_video_download": restarted,
+                "wechat_actions": wechat_actions,
+                "next_step": "打开微信视频号并点进任意一条具体视频播放页，确认出现下载按钮后运行 doctor 核验 available == true",
             },
             ensure_ascii=False,
             indent=2,
@@ -2119,6 +2297,19 @@ def build_parser() -> argparse.ArgumentParser:
     p_stop = sub.add_parser("stop", help="Stop only PIDs recorded by this skill after verifying command line.")
     p_stop.add_argument("--json", action="store_true")
 
+    p_rc = sub.add_parser(
+        "reset-wechat-cache",
+        help="Remove WeChat 4.x .wxchannels-liteapp-sdk-version marker and restart wx_video_download so it refreshes LiteApp JS injection.",
+    )
+    p_rc.add_argument("--quit-wechat", action="store_true", help="Gracefully quit macOS WeChat via AppleScript before resetting.")
+    p_rc.add_argument("--reopen-wechat", action="store_true", help="Reopen macOS WeChat after wx_video_download restarts.")
+    p_rc.add_argument("--no-restart", action="store_true", help="Only remove marker file without restarting wx_video_download.")
+    p_rc.add_argument("--no-direct-proxy", action="store_true", help="Do not start en0_direct_proxy during restart.")
+    p_rc.add_argument("--skip-wechat-check", action="store_true", help="Skip checking if WeChat process is running (for tests).")
+    p_rc.add_argument("--force", action="store_true", help="Proceed even if WeChat is still running.")
+    p_rc.add_argument("--marker-path", default="", help="Override marker file path (for tests).")
+    p_rc.add_argument("--json", action="store_true")
+
     p_sync = sub.add_parser("sync-catalog", help="Sync creator catalog to vault skeleton notes and Bases.")
     p_sync.add_argument("--author", required=True)
     p_sync.add_argument("--username", default="")
@@ -2192,6 +2383,8 @@ def main() -> int:
         return cmd_start(args, env)
     if args.command == "stop":
         return cmd_stop()
+    if args.command == "reset-wechat-cache":
+        return cmd_reset_wechat_cache(args, env)
     if args.command == "sync-catalog":
         return cmd_sync_catalog(args, env)
     if args.command == "rebuild-overview":

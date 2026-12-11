@@ -18,6 +18,7 @@ usage() {
   start                 启动 en0_direct_proxy(2024) 与 wx_video_download(2022/2023)，已在监听则跳过
   stop                  仅停止技能记录的 PID（校验命令行后才发 SIGTERM）
   status                体检三服务与下载队列
+  reset-cache           修复微信 4.x 视频号无下载按钮：优雅退出微信 → 删版本标记 → 重启下载器自动清缓存 → 重开微信
   install-launchagent   写入并加载 LaunchAgent：登录自启，之后每 ${INTERVAL}s 幂等补拉一次（崩溃自愈）
   uninstall-launchagent 卸载并删除 LaunchAgent（不停当前运行中的服务，需要请再执行 stop）
   print-plist           只打印将写入的 plist，不落盘、不加载
@@ -62,6 +63,7 @@ case "$cmd" in
   start)  need_py; exec "$PY" "$CTL" start ;;
   stop)   need_py; exec "$PY" "$CTL" stop ;;
   status) need_py; exec "$PY" "$CTL" doctor ;;
+  reset-cache) need_py; exec "$PY" "$CTL" reset-wechat-cache --quit-wechat --reopen-wechat ;;
   print-plist) need_py; render_plist ;;
   install-launchagent)
     [[ "$(uname -s)" == "Darwin" ]] || { echo "LaunchAgent 仅支持 macOS" >&2; exit 1; }
