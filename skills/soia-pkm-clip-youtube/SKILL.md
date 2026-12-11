@@ -6,9 +6,9 @@ dependencies:
     - soia-pkm-transcribe-media
     - soia-pkm-profile-creator
     - soia-pkm-maintain-vault-health
-version: 1.0.0
+version: 1.0.1
 created_at: 2026-12-11 19:10:00
-updated_at: 2026-12-11 19:10:00
+updated_at: 2026-12-11 19:35:00
 created_by: gemini-4-neon
 updated_by: gemini-4-neon
 ---

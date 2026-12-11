@@ -2,7 +2,7 @@
 
 > Generated from `skills/*/SKILL.md` and optional `agents/openai.yaml`.
 > Do not edit by hand. Run `python3 scripts/generate_skill_catalog.py`.
-> Discoverable by `npx skills add soia-team/soia-open-pkm-vault-skills -l`: 32 skills.
+> Discoverable by `npx skills add soia-team/soia-open-pkm-vault-skills -l`: 34 skills.
 
 ## Source Fields
 
@@ -31,6 +31,7 @@
 | [`soia-pkm-clip-x`](./soia-pkm-clip-x/) | 归档 X/Twitter 推文、thread、Article 到 Obsidian vault。基于 fxtwitter API，单条零配置；可选同步 Telegram 收藏。需要 PDF 时优先用 Obsidian 导出 | Use soia-pkm-clip-x: 归档 X/Twitter 推文、thread、Article 到 Obsidian vault。基于 fxtwitter API，单条零配置；可选同步 Telegram 收藏。需要 PDF 时优先用 Obsidian 导出 |
 | [`soia-pkm-clip-x-profile`](./soia-pkm-clip-x-profile/) | 检索并研究公开 X 账号，按条件输出摘要或 image Prompt Deck | Use soia-pkm-clip-x-profile to research a bounded public X profile window, filter by time/topic/evidence conditions, and produce a summary or explicitly route selected posts to soia-media-generate-article-image. |
 | [`soia-pkm-clip-youtube`](./soia-pkm-clip-youtube/) | 基于 yt-dlp 的 YouTube 频道与单条视频归档技能：支持整频道秒同步、政治类内容自动禁采禁统计门禁、字幕优先零大文件直采、无字幕纯音频降级转写，并生成 Obsidian 骨架笔记、00_专辑总览与 .base 视图 |  |
+| [`soia-pkm-compliance-gate`](./soia-pkm-compliance-gate/) | 发布前多平台合规体检与境内外分流脱敏门禁：按境内平台（公众号/小红书/视频号/抖音）与海外平台（X/YouTube）不同尺度，扫描时政红线、金融保险合规、广告法极限词与隐私泄露风险，输出红黄绿分流结论与逐句境内安全改写建议 |  |
 | [`soia-pkm-distill-article-opinion`](./soia-pkm-distill-article-opinion/) | 把 Obsidian vault 里收藏的文章「炼」成你自己的观点。读原文 → 苏格拉底式一次抛一个问题 → 你口述回答 → AI 把你的回答整理成「我的看法」段（内容是你的，AI 只帮落文字，绝不替你想、替你写），写完给你回执。也支持主题聚合：把一个 MOC 下多篇文章的观点提炼成一篇综述 | Use soia-pkm-distill-article-opinion: 把 Obsidian vault 里收藏的文章「炼」成你自己的观点。读原文 → 苏格拉底式一次抛一个问题 → 你口述回答 → AI 把你的回答整理成「我的看法」段（内容是你的，AI 只帮落文字，绝不替你想、替你写），写完给你回执。也支持主题聚合：把一个 MOC 下多篇文章的观点提炼成一篇综述 |
 | [`soia-pkm-extract-vault-knowledge`](./soia-pkm-extract-vault-knowledge/) | 安全提炼可复用知识，同时保留原始证据、来源链接和审计边界 | Use $soia-pkm-extract-vault-knowledge to extract reusable knowledge from the whole knowledge base or selected sources without moving or rewriting the evidence. |
 | [`soia-pkm-interpret-article-analysis`](./soia-pkm-interpret-article-analysis/) | 为 vault 长文或论文生成独立 AI 解读，帮助判断是否值得深挖，且不改原文或代写用户观点 |  |
@@ -40,6 +41,7 @@
 | [`soia-pkm-maintain-vault-health`](./soia-pkm-maintain-vault-health/) | 只读检查整个知识库或指定模块，并按授权重建地图或周报 | Use $soia-pkm-maintain-vault-health to audit the whole knowledge base or selected module without changing notes, then summarize structural risks. |
 | [`soia-pkm-manage-vault-lifecycle`](./soia-pkm-manage-vault-lifecycle/) | 整理整个知识库或指定模块，先出清单再安全执行 | Use $soia-pkm-manage-vault-lifecycle to plan this knowledge-base or selected-module reorganization; do not delete, rename, or move anything until I confirm the manifest. |
 | [`soia-pkm-organize-article-moc`](./soia-pkm-organize-article-moc/) | 整理 Obsidian 文章库并安全同步两级 MOC；单篇默认增量，全量重建先预检未知主题。 | Use soia-pkm-organize-article-moc: 整理文章元数据与主题；单篇归档使用 rebuild_moc.py --article 增量同步，只有明确全量任务才在 dry-run 后执行 --full-rebuild。 |
+| [`soia-pkm-profile-company`](./soia-pkm-profile-company/) | 对中国大陆企业主体执行合规开源尽调、股权与合伙人穿透、空壳与零参保体检、欠薪/劳动争议/司法强执核查、多壳换壳预警与红黄绿灯风险评级，产出持久化《企业尽调与风险审计报告》及 2x 高清图谱 |  |
 | [`soia-pkm-profile-creator`](./soia-pkm-profile-creator/) | 对知识库内任意人物（外部博主、公众人物或用户本人）及企业主体执行量化统计、全量精读、合法公开尽调与风险审计，产出可增量进化的《人物/主体画像与风险审计》及 2x 高清真图 |  |
 | [`soia-pkm-publish-feishu-wiki`](./soia-pkm-publish-feishu-wiki/) | 将 Obsidian 笔记、深度整理稿与配图按本地目录镜像推送到飞书 Wiki 知识库，并自动清洗双链语法、原位嵌入图片及维护索引目录 |  |
 | [`soia-pkm-query-vault`](./soia-pkm-query-vault/) | 只读搜索整个知识库或指定模块，并区分当前、稳定、证据与历史来源 | Use $soia-pkm-query-vault to search the whole knowledge base or selected module for this question. Distinguish filename hits from extracted/OCR content hits, cite the source path, and never change files. |
