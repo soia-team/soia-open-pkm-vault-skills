@@ -41,7 +41,7 @@
 | [`soia-pkm-maintain-vault-health`](./soia-pkm-maintain-vault-health/) | 只读检查整个知识库或指定模块，并按授权重建地图或周报 | Use $soia-pkm-maintain-vault-health to audit the whole knowledge base or selected module without changing notes, then summarize structural risks. |
 | [`soia-pkm-manage-vault-lifecycle`](./soia-pkm-manage-vault-lifecycle/) | 整理整个知识库或指定模块，先出清单再安全执行 | Use $soia-pkm-manage-vault-lifecycle to plan this knowledge-base or selected-module reorganization; do not delete, rename, or move anything until I confirm the manifest. |
 | [`soia-pkm-organize-article-moc`](./soia-pkm-organize-article-moc/) | 整理 Obsidian 文章库并安全同步两级 MOC；单篇默认增量，全量重建先预检未知主题。 | Use soia-pkm-organize-article-moc: 整理文章元数据与主题；单篇归档使用 rebuild_moc.py --article 增量同步，只有明确全量任务才在 dry-run 后执行 --full-rebuild。 |
-| [`soia-pkm-profile-company`](./soia-pkm-profile-company/) | 对中国大陆企业主体执行合规开源尽调、股权与合伙人穿透、空壳与零参保体检、欠薪/劳动争议/司法强执核查、多壳换壳预警与红黄绿灯风险评级，产出持久化《企业尽调与风险审计报告》及 2x 高清图谱 |  |
+| [`soia-pkm-profile-company`](./soia-pkm-profile-company/) | 一句话调研任意中国大陆企业主体及你关心的高管：执行合规开源尽调、多层递归子公司穿透、历史高管与未合并档案排查、强披露甲方关联交易账本核查、空壳与社保缺口体检及红黄绿灯风险评级，产出持久化《企业尽调与风险审计报告》 |  |
 | [`soia-pkm-profile-creator`](./soia-pkm-profile-creator/) | 对知识库内任意人物（外部博主、公众人物或用户本人）及企业主体执行量化统计、全量精读、合法公开尽调与风险审计，产出可增量进化的《人物/主体画像与风险审计》及 2x 高清真图 |  |
 | [`soia-pkm-publish-feishu-wiki`](./soia-pkm-publish-feishu-wiki/) | 将 Obsidian 笔记、深度整理稿与配图按本地目录镜像推送到飞书 Wiki 知识库，并自动清洗双链语法、原位嵌入图片及维护索引目录 |  |
 | [`soia-pkm-query-vault`](./soia-pkm-query-vault/) | 只读搜索整个知识库或指定模块，并区分当前、稳定、证据与历史来源 | Use $soia-pkm-query-vault to search the whole knowledge base or selected module for this question. Distinguish filename hits from extracted/OCR content hits, cite the source path, and never change files. |

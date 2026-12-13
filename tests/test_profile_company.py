@@ -68,7 +68,7 @@ def test_shell_company_with_enforcement_and_shell_swap_is_red():
                 {"year": 2025, "insured_count": 0},
             ],
             "enforcements": [
-                {"date": "2026-07-29", "case_no": "(2026)鲁1302执0001号", "amount_yuan": 80402}
+                {"date": "2026-07-29", "case_no": "(2026)示例执0001号", "amount_yuan": 50000}
             ],
             "related_companies": [
                 {"name": "示例新壳教育咨询有限公司", "founded_date": "2026-07-21"}
@@ -274,6 +274,29 @@ def test_recursive_grandchild_and_cycle_protection():
     md = mod.render_markdown(snap, report)
     assert "L2 下级子公司" in md
     assert "↳ 二级孙公司" in md
+
+
+def test_related_party_disclosure_ledger_and_contract_cliff():
+    mod = _load_module()
+    snap = {
+        "company_name": "示例科技服务有限公司",
+        "uscc": "91000000MA00000012",
+        "status": "开业",
+        "related_party_disclosures": [
+            {"period": "2023", "amount_wan": 2000.0, "note": "年度系统运维服务"},
+            {"period": "2024", "amount_wan": 2000.0, "note": "年度系统运维服务"},
+            {"period": "2025", "amount_wan": 0.0, "note": "协议到期后未见新重大披露"},
+        ],
+    }
+    report = mod.evaluate_company(snap)
+    assert report.overall_level == "AMBER"
+    codes = {f.code for f in report.findings}
+    assert "DISCLOSED_REVENUE_LEDGER" in codes
+    assert "CONTRACT_CLIFF_ALERT" in codes
+    md = mod.render_markdown(snap, report)
+    assert "## 公开关联交易账本（强披露甲方核验）" in md
+    assert "2,000.00" in md
+
 
 
 
