@@ -50,6 +50,37 @@ class RiskReport:
         }
 
 
+def _walk_entity_tree(
+    nodes: list[dict[str, Any]],
+    kind: str,
+    depth: int = 1,
+    max_depth: int = 4,
+    visited: set[str] | None = None,
+) -> list[tuple[int, str, dict[str, Any]]]:
+    """Recursively traverse subsidiaries/branches up to max_depth with cycle protection."""
+    if visited is None:
+        visited = set()
+    flat: list[tuple[int, str, dict[str, Any]]] = []
+    if depth > max_depth:
+        return flat
+    for node in nodes:
+        if not isinstance(node, dict):
+            continue
+        key = str(node.get("uscc") or node.get("name") or "").strip()
+        if key and key in visited:
+            continue
+        if key:
+            visited.add(key)
+        flat.append((depth, kind, node))
+        children = node.get("subsidiaries") or node.get("children") or []
+        if children and depth < max_depth:
+            flat.extend(_walk_entity_tree(children, "下级子公司", depth + 1, max_depth, visited))
+        sub_branches = node.get("branches") or []
+        if sub_branches and depth < max_depth:
+            flat.extend(_walk_entity_tree(sub_branches, "下级分支", depth + 1, max_depth, visited))
+    return flat
+
+
 def evaluate_company(data: dict[str, Any]) -> RiskReport:
     name = str(data.get("company_name") or "未命名企业")
     uscc = str(data.get("uscc") or "")
@@ -217,6 +248,147 @@ def evaluate_company(data: dict[str, Any]) -> RiskReport:
     if ip_count >= 5:
         findings.append(RiskFinding("GREEN", "IP_ASSETS", f"持有公开知识产权 {ip_count} 项", "具备一定研发或品牌沉淀。"))
 
+    # 8. Historical Executives, Captive Client Dependency & M&A / Restructuring Phase (v1.1.0)
+    hist_execs = data.get("historical_executives") or []
+    spinoffs = [
+        e for e in hist_execs if e.get("founded_competing_company") or e.get("new_same_sector_companies")
+    ]
+    if spinoffs:
+        score += 10
+        names = "、".join(str(e.get("name") or "未知") for e in spinoffs[:4])
+        findings.append(
+            RiskFinding(
+                "AMBER",
+                "HISTORICAL_EXEC_SPINOFF",
+                f"核心历史高管退出后另设/任职同业主体（{names}）",
+                "需关注核心技术团队、客户资源流失或同业竞争分流风险。",
+            )
+        )
+
+    captive = data.get("captive_client")
+    if captive:
+        score += 10
+        findings.append(
+            RiskFinding(
+                "AMBER",
+                "CAPTIVE_OUTSOURCING_RISK",
+                f"高度绑定单一集团/甲方外包生态（{captive}）",
+                "业务与营收高度依赖单一甲方/集团，须同步核查该甲方存续、更名或重组进度。",
+            )
+        )
+
+    ma_phase = data.get("ma_restructuring_status")
+    if ma_phase:
+        score += 10
+        findings.append(
+            RiskFinding(
+                "AMBER",
+                "MA_RESTRUCTURING_PHASE",
+                "处于母公司重整托管或潜在并购收购过渡期",
+                str(ma_phase),
+            )
+        )
+
+    # 9. Asset Benefit, Transfer & Regulatory Approval Tracking (v1.2.0)
+    exit_vehicles = data.get("tax_haven_exit_vehicles") or []
+    if exit_vehicles:
+        score += 10
+        desc = "；".join(
+            f"{v.get('name', '持股平台')}({v.get('exit_date', '?')}退出/{v.get('canceled_date', '存续')}注销)"
+            for v in exit_vehicles[:3]
+        )
+        findings.append(
+            RiskFinding(
+                "AMBER",
+                "TAX_HAVEN_EXIT_VEHICLE",
+                f"发现历史税收洼地持股平台退出/注销套现路径（{len(exit_vehicles)} 个）",
+                desc,
+            )
+        )
+
+    transfer_signals = data.get("asset_transfer_signals") or []
+    if transfer_signals:
+        score += 15
+        findings.append(
+            RiskFinding(
+                "AMBER",
+                "ASSET_TRANSFER_TO_RELATED_ENTITY",
+                f"历史高管体外关联主体存在资产/联系通道重叠（{len(transfer_signals)} 条）",
+                "；".join(str(x) for x in transfer_signals[:3]),
+            )
+        )
+
+    reg_approval = data.get("regulatory_approval_status")
+    if isinstance(reg_approval, dict) and reg_approval.get("pending"):
+        score += 10
+        findings.append(
+            RiskFinding(
+                "AMBER",
+                "REGULATORY_APPROVAL_PENDING",
+                f"收购/重大股权投资处于监管审批中（{reg_approval.get('stage', '待批')}）",
+                str(reg_approval.get("detail") or "尚未完成工商过户，存在审批周期与不确定性。"),
+            )
+        )
+
+    # 10. Recursive Subsidiaries, Historical Subsidiaries, Sister Companies & Branches (v1.4.0)
+    max_depth = int(data.get("max_recursion_depth") or 4)
+    visited: set[str] = {uscc or name}
+    flat_subs = _walk_entity_tree(data.get("subsidiaries") or [], "子公司", 1, max_depth, visited)
+    flat_hist_subs = _walk_entity_tree(data.get("historical_subsidiaries") or [], "历史子公司", 1, max_depth, visited)
+    flat_sisters = _walk_entity_tree(data.get("sister_companies") or [], "同胞公司", 1, max_depth, visited)
+    flat_branches = _walk_entity_tree(data.get("branches") or [], "分支机构", 1, max_depth, visited)
+
+    all_descendants = flat_subs + flat_hist_subs + flat_sisters + flat_branches
+    risky_subs = [
+        (d, k, s)
+        for d, k, s in all_descendants
+        if (s.get("enforcements") or s.get("labor_cases") or s.get("abnormal_active"))
+    ]
+    if risky_subs:
+        score += 20
+        names = "、".join(f"L{d}:{s.get('name') or '下属主体'}" for d, _, s in risky_subs[:4])
+        findings.append(
+            RiskFinding(
+                "AMBER",
+                "SUBSIDIARY_RISK_CONTAGION",
+                f"递归穿透发现下属/关联主体存在强执、欠薪或经营异常（{len(risky_subs)} 家：{names}）",
+                "须警惕母公司表面干净、实际用工与履约风险下沉至子/孙公司或同胞主体的隔离结构。",
+            )
+        )
+
+    sub_only = [s for _, _, s in flat_subs + flat_hist_subs]
+    if len(sub_only) >= 2:
+        canceled_subs = [
+            s for s in sub_only if any(k in str(s.get("status") or "") for k in ("注销", "吊销"))
+        ]
+        if len(canceled_subs) >= 2 and (len(canceled_subs) / len(sub_only)) >= 0.5:
+            score += 10
+            findings.append(
+                RiskFinding(
+                    "AMBER",
+                    "SUBSIDIARY_MASS_CANCEL",
+                    f"各级对外投资子公司注销比例偏高（{len(canceled_subs)}/{len(sub_only)} 家已注销）",
+                    "提示历史业务收缩、牌照剥离或壳体批量清理，需结合原因核查。",
+                )
+            )
+
+    hist_exec_names = {str(e.get("name")).strip() for e in hist_execs if e.get("name")}
+    overlap_hits: list[str] = []
+    for d, _, s in all_descendants:
+        sub_execs = [s.get("legal_rep")] + list(s.get("executives") or [])
+        for person in sub_execs:
+            if person and str(person).strip() in hist_exec_names:
+                overlap_hits.append(f"{person}→L{d}:{s.get('name', '下属主体')}")
+    if overlap_hits:
+        findings.append(
+            RiskFinding(
+                "AMBER",
+                "SUBSIDIARY_EXEC_OVERLAP",
+                f"母公司历史高管仍在下属/同胞主体任职（{len(overlap_hits)} 处）",
+                "；".join(overlap_hits[:5]),
+            )
+        )
+
     red_count = sum(1 for f in findings if f.level == "RED")
     amber_count = sum(1 for f in findings if f.level == "AMBER")
     if red_count >= 1 or score >= 45:
@@ -269,6 +441,105 @@ def render_markdown(data: dict[str, Any], report: RiskReport) -> str:
             lines.append(f"| {icon} {f.level} | `{f.code}` | {f.title} | {f.detail} |")
     else:
         lines.append("| 🟢 GREEN | `CLEAN` | 暂未命中明显高危风险项 | 仍建议结合合同条款与实际业务核验 |")
+
+    lines.extend(
+        [
+            "",
+            "---",
+            "",
+            "## 历史高管与历史股东演进",
+            "",
+        ]
+    )
+    hist_execs = data.get("historical_executives") or []
+    if hist_execs:
+        lines.extend(["| 姓名 | 曾任职务与任期 | 行业背景 / 离任后去向 |", "| --- | --- | --- |"])
+        for e in hist_execs:
+            lines.append(
+                f"| {e.get('name', '-')} | {e.get('role', '-')}（{e.get('tenure', '待核')}） | {e.get('background', '-')} |"
+            )
+    else:
+        lines.append("- 暂无历史高管明细，待从爱企查/天眼查历史主要人员模块补充。")
+
+    hist_sh = data.get("historical_shareholders") or []
+    if hist_sh:
+        lines.extend(["", "### 历史股东更迭", ""])
+        for s in hist_sh:
+            lines.append(f"- **{s.get('name', '-')}**（{s.get('period', '待核')}）：{s.get('note', '-')}")
+
+    lines.extend(
+        [
+            "",
+            "## 业务起源、大客户依赖与并购重组动向",
+            "",
+            f"- **绑定甲方 / 集团生态**：{data.get('captive_client') or '暂未识别单一绑定甲方'}",
+            f"- **重整 / 收购过渡期状态**：{data.get('ma_restructuring_status') or '暂未见公开重整或并购挂牌信息'}",
+            "",
+            "## 资产受益链、资产转移与监管审批状态",
+            "",
+        ]
+    )
+    exit_vehicles = data.get("tax_haven_exit_vehicles") or []
+    if exit_vehicles:
+        lines.append("### 历史持股平台与资产受益路径")
+        for v in exit_vehicles:
+            lines.append(
+                f"- **{v.get('name', '-')}**：受益人 `{v.get('beneficiaries', '待核')}`｜退出 `{v.get('exit_date', '-')}`｜注销 `{v.get('canceled_date', '-')}`｜{v.get('note', '')}"
+            )
+    else:
+        lines.append("- 暂未发现税收洼地有限合伙退出平台。")
+
+    transfer_signals = data.get("asset_transfer_signals") or []
+    if transfer_signals:
+        lines.extend(["", "### 历史高管体外资本蓝图与资产转移核查"])
+        for sig in transfer_signals:
+            lines.append(f"- {sig}")
+
+    reg_approval = data.get("regulatory_approval_status")
+    if isinstance(reg_approval, dict):
+        lines.extend(
+            [
+                "",
+                "### 监管分级审批状态",
+                f"- **当前阶段**：{reg_approval.get('stage', '待核验')}（公开状态：{reg_approval.get('public_status', '未公示')}）",
+                f"- **说明**：{reg_approval.get('detail', '-')}",
+            ]
+        )
+
+    lines.extend(["", "## 子公司、分支机构及下属高管递归穿透", ""])
+    max_depth = int(data.get("max_recursion_depth") or 4)
+    visited: set[str] = {report.uscc or report.company_name}
+    sub_all = (
+        _walk_entity_tree(data.get("subsidiaries") or [], "子公司", 1, max_depth, visited)
+        + _walk_entity_tree(data.get("historical_subsidiaries") or [], "历史子公司", 1, max_depth, visited)
+        + _walk_entity_tree(data.get("sister_companies") or [], "同胞公司", 1, max_depth, visited)
+        + _walk_entity_tree(data.get("branches") or [], "分支机构", 1, max_depth, visited)
+    )
+    if sub_all:
+        lines.extend(
+            [
+                "| 层级/类型 | 名称 | 状态 | 持股/关系 | 法代/负责人与高管 | 参保 | 风险摘要 |",
+                "| :---: | --- | :---: | :---: | --- | :---: | --- |",
+            ]
+        )
+        for depth, kind, s in sub_all:
+            indent = "↳ " * (depth - 1)
+            exec_str = " / ".join(
+                [str(x) for x in ([s.get("legal_rep")] + list(s.get("executives") or [])) if x]
+            ) or "-"
+            risk_parts = []
+            if s.get("enforcements"):
+                risk_parts.append(f"强执{len(s['enforcements'])}")
+            if s.get("labor_cases"):
+                risk_parts.append(f"劳资{len(s['labor_cases'])}")
+            if s.get("abnormal_active"):
+                risk_parts.append("经营异常")
+            risk_str = "、".join(risk_parts) if risk_parts else "无明显高危"
+            lines.append(
+                f"| L{depth} {kind} | {indent}{s.get('name', '-')} | {s.get('status', '-')} | {s.get('share_pct', '-')} | {exec_str} | {s.get('insured_count', '-')} | {risk_str} |"
+            )
+    else:
+        lines.append("- 公开工商显示无对外投资子公司及分支机构。")
 
     lines.extend(
         [
