@@ -389,6 +389,35 @@ def evaluate_company(data: dict[str, Any]) -> RiskReport:
             )
         )
 
+    # 11. Related-Party Disclosure Ledger & Contract Cliff Check (v1.5.0)
+    disclosures = data.get("related_party_disclosures") or []
+    if disclosures:
+        amounts = [
+            (str(d.get("period") or "?"), float(d.get("amount_wan") or 0.0))
+            for d in disclosures
+            if isinstance(d, dict)
+        ]
+        total_wan = sum(a for _, a in amounts)
+        if total_wan > 0:
+            findings.append(
+                RiskFinding(
+                    "GREEN",
+                    "DISCLOSED_REVENUE_LEDGER",
+                    f"已核验公开关联交易累计金额 {total_wan:,.2f} 万元（{len(amounts)} 期）",
+                    "可与参保人数及薪酬基数交叉校验真实营收与毛利空间。",
+                )
+            )
+        if len(amounts) >= 2 and amounts[-1][1] == 0 and any(a >= 500 for _, a in amounts[:-1]):
+            score += 15
+            findings.append(
+                RiskFinding(
+                    "AMBER",
+                    "CONTRACT_CLIFF_ALERT",
+                    f"公开关联交易大单出现断档（最新周期 {amounts[-1][0]} 为 0）",
+                    "历史高额年度大单到期后未见公开续签公告，须警惕现金流收紧或甲方切单风险。",
+                )
+            )
+
     red_count = sum(1 for f in findings if f.level == "RED")
     amber_count = sum(1 for f in findings if f.level == "AMBER")
     if red_count >= 1 or score >= 45:
@@ -540,6 +569,15 @@ def render_markdown(data: dict[str, Any], report: RiskReport) -> str:
             )
     else:
         lines.append("- 公开工商显示无对外投资子公司及分支机构。")
+
+    disclosures = data.get("related_party_disclosures") or []
+    if disclosures:
+        lines.extend(["", "## 公开关联交易账本（强披露甲方核验）", ""])
+        lines.extend(["| 周期 | 披露金额（万元） | 备注 |", "| --- | ---: | --- |"])
+        for d in disclosures:
+            lines.append(
+                f"| {d.get('period', '-')} | {float(d.get('amount_wan') or 0):,.2f} | {d.get('note', '-')} |"
+            )
 
     lines.extend(
         [
