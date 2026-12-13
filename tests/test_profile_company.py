@@ -115,3 +115,166 @@ def test_cli_generates_markdown_report(tmp_path: Path):
     md_text = md_out.read_text(encoding="utf-8")
     assert "测试劳资关注公司：企业尽调与风险审计报告" in md_text
     assert "LABOR_DISPUTE" in md_text
+
+
+def test_historical_executives_captive_client_and_ma_phase(tmp_path: Path):
+    mod = _load_module()
+    snap = {
+        "company_name": "示例险企科技外包有限公司",
+        "uscc": "91000000MA00000009",
+        "status": "开业",
+        "registered_capital_wan": 5000,
+        "paid_in_capital_wan": 2900,
+        "annual_reports": [{"year": 2025, "insured_count": 67}],
+        "ip_count": 46,
+        "historical_executives": [
+            {
+                "name": "甲某",
+                "role": "经理",
+                "tenure": "2016-2021",
+                "background": "原某险企信息官，离任后另设同业科技公司",
+                "founded_competing_company": True,
+            }
+        ],
+        "historical_shareholders": [
+            {"name": "历史投资方A", "period": "2016-2019", "note": "早期财务投资人，2019 退出"}
+        ],
+        "captive_client": "原某问题险企（现已由国资新设险企承接）",
+        "ma_restructuring_status": "母公司处于破产重整信托托管期，存在被新设险企收购剥离预期",
+    }
+    report = mod.evaluate_company(snap)
+    assert report.overall_level == "AMBER"
+    codes = {f.code for f in report.findings}
+    assert "HISTORICAL_EXEC_SPINOFF" in codes
+    assert "CAPTIVE_OUTSOURCING_RISK" in codes
+    assert "MA_RESTRUCTURING_PHASE" in codes
+
+    md = mod.render_markdown(snap, report)
+    assert "## 历史高管与历史股东演进" in md
+    assert "## 业务起源、大客户依赖与并购重组动向" in md
+    assert "甲某" in md
+    assert "历史投资方A" in md
+
+
+def test_asset_benefit_transfer_and_regulatory_approval():
+    mod = _load_module()
+    snap = {
+        "company_name": "示例险企科技子公司",
+        "uscc": "91000000MA00000010",
+        "status": "开业",
+        "registered_capital_wan": 5000,
+        "paid_in_capital_wan": 2900,
+        "annual_reports": [{"year": 2025, "insured_count": 67}],
+        "tax_haven_exit_vehicles": [
+            {
+                "name": "某税收洼地示例股权投资合伙企业（有限合伙）",
+                "beneficiaries": "乙某 50%、丙某 30%、甲某 20%",
+                "exit_date": "2019-05-15",
+                "canceled_date": "2019-07-29",
+                "note": "集团关联方接盘后 2 个月简易注销",
+            }
+        ],
+        "asset_transfer_signals": [
+            "历史核心合伙人丙某体外实控同业科技公司与标的共用公示电话与邮箱"
+        ],
+        "regulatory_approval_status": {
+            "pending": True,
+            "stage": "地方监管局通过 → 国家监管总局审批中",
+            "public_status": "公开官网暂未公示核准批文",
+            "detail": "股权仍在重整信托池，待国家金融监管总局最终核准后办理工商过户。",
+        },
+    }
+    report = mod.evaluate_company(snap)
+    assert report.overall_level == "AMBER"
+    codes = {f.code for f in report.findings}
+    assert "TAX_HAVEN_EXIT_VEHICLE" in codes
+    assert "ASSET_TRANSFER_TO_RELATED_ENTITY" in codes
+    assert "REGULATORY_APPROVAL_PENDING" in codes
+
+    md = mod.render_markdown(snap, report)
+    assert "## 资产受益链、资产转移与监管审批状态" in md
+    assert "某税收洼地示例股权投资合伙企业（有限合伙）" in md
+    assert "地方监管局通过 → 国家监管总局审批中" in md
+
+
+def test_subsidiaries_branches_and_exec_drilldown():
+    mod = _load_module()
+    snap = {
+        "company_name": "示例控股科技集团",
+        "uscc": "91000000MA00000011",
+        "status": "开业",
+        "registered_capital_wan": 5000,
+        "paid_in_capital_wan": 5000,
+        "annual_reports": [{"year": 2025, "insured_count": 30}],
+        "historical_executives": [{"name": "甲某", "role": "经理", "tenure": "2016-2021"}],
+        "subsidiaries": [
+            {
+                "name": "示例保险经纪子公司",
+                "status": "开业",
+                "share_pct": "100%",
+                "legal_rep": "甲某",
+                "executives": ["丁某(财务)"],
+                "insured_count": 6,
+                "labor_cases": [{"cause": "劳动争议"}],
+            },
+            {"name": "示例历史子公司A", "status": "注销", "share_pct": "100%", "legal_rep": "戊某"},
+            {"name": "示例历史子公司B", "status": "注销", "share_pct": "90%", "legal_rep": "戊某"},
+        ],
+        "branches": [
+            {"name": "示例上海分公司", "status": "开业", "share_pct": "分支机构", "legal_rep": "己某", "insured_count": 15}
+        ],
+    }
+    report = mod.evaluate_company(snap)
+    assert report.overall_level == "AMBER"
+    codes = {f.code for f in report.findings}
+    assert "SUBSIDIARY_RISK_CONTAGION" in codes
+    assert "SUBSIDIARY_MASS_CANCEL" in codes
+    assert "SUBSIDIARY_EXEC_OVERLAP" in codes
+
+    md = mod.render_markdown(snap, report)
+    assert "## 子公司、分支机构及下属高管递归穿透" in md
+    assert "示例保险经纪子公司" in md
+    assert "示例上海分公司" in md
+
+
+def test_recursive_grandchild_and_cycle_protection():
+    mod = _load_module()
+    snap = {
+        "company_name": "顶层母公司",
+        "uscc": "USCC_ROOT",
+        "status": "开业",
+        "historical_executives": [{"name": "甲某", "role": "经理"}],
+        "subsidiaries": [
+            {
+                "name": "一级子公司",
+                "uscc": "USCC_L1",
+                "status": "开业",
+                "share_pct": "100%",
+                "legal_rep": "张某",
+                "subsidiaries": [
+                    {
+                        "name": "二级孙公司",
+                        "uscc": "USCC_L2",
+                        "status": "开业",
+                        "share_pct": "60%",
+                        "legal_rep": "甲某",
+                        "enforcements": [{"case_no": "(2026)执1号", "amount_yuan": 50000}],
+                        "subsidiaries": [
+                            {"name": "顶层母公司", "uscc": "USCC_ROOT", "status": "开业"}
+                        ],
+                    }
+                ],
+            }
+        ],
+    }
+    report = mod.evaluate_company(snap)
+    codes = {f.code for f in report.findings}
+    assert "SUBSIDIARY_RISK_CONTAGION" in codes
+    assert "SUBSIDIARY_EXEC_OVERLAP" in codes
+    md = mod.render_markdown(snap, report)
+    assert "L2 下级子公司" in md
+    assert "↳ 二级孙公司" in md
+
+
+
+
