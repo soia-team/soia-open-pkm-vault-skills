@@ -11,6 +11,7 @@
   "skills": [
     "./skills/soia-pkm-alipan-curator",
     "./skills/soia-pkm-alipan-drive-ops",
+    "./skills/soia-pkm-audit-personal-benefits",
     "./skills/soia-pkm-baidu-netdisk-ops",
     "./skills/soia-pkm-bootstrap-vault-base",
     "./skills/soia-pkm-bootstrap-vault-obsidian",
