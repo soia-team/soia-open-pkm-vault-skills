@@ -1,0 +1,7 @@
+# Optional OpenAI/Codex/SOIA catalog metadata.
+# Canonical instructions still live in ../SKILL.md so Claude Code and other
+# skills.sh-compatible agents receive the same dependencies and workflow rules.
+interface:
+  display_name: "Personal Benefits & Payroll Audit"
+  short_description: "四源只读采集社保、公积金、个税与工资条，自动还原净额倒扣并按调基周期精确核算五险一金少缴差额。"
+  default_prompt: "Use soia-pkm-audit-personal-benefits: 帮我建立个人薪酬与五险一金私密档案，还原个税净额倒扣并核算历年社保公积金少缴差额。"

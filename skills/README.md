@@ -2,7 +2,7 @@
 
 > Generated from `skills/*/SKILL.md` and optional `agents/openai.yaml`.
 > Do not edit by hand. Run `python3 scripts/generate_skill_catalog.py`.
-> Discoverable by `npx skills add soia-team/soia-open-pkm-vault-skills -l`: 34 skills.
+> Discoverable by `npx skills add soia-team/soia-open-pkm-vault-skills -l`: 35 skills.
 
 ## Source Fields
 
@@ -17,6 +17,7 @@
 |---|---|---|
 | [`soia-pkm-alipan-curator`](./soia-pkm-alipan-curator/) | 阿里云盘资源顾问：盘点、整理、生成 Obsidian 馆藏、增量 Excel 总索引与家庭课程导航 | Use soia-pkm-alipan-curator: 盘点或整理阿里云盘，生成 Obsidian 馆藏、分区缓存式增量 Excel 总索引或家庭课程导航，或基于本次用户提供的学情生成学习计划 |
 | [`soia-pkm-alipan-drive-ops`](./soia-pkm-alipan-drive-ops/) | 阿里云盘原子操作层：安装/登录 aliyunpan、显式 driveId 双盘操作、目录浏览、移动/重命名/删除、下载上传、容量查询、全盘 JSONL 扫描。作为 curator 的底层依赖 | Use soia-pkm-alipan-drive-ops: 阿里云盘原子操作层：安装/登录 aliyunpan、显式 driveId 双盘操作、目录浏览、移动/重命名/删除、下载上传、容量查询、全盘 JSONL 扫描。作为 curator 的底层依赖 |
+| [`soia-pkm-audit-personal-benefits`](./soia-pkm-audit-personal-benefits/) | 四源只读采集社保、公积金、个税与工资条，自动还原净额倒扣并按调基周期精确核算五险一金少缴差额。 | Use soia-pkm-audit-personal-benefits: 帮我建立个人薪酬与五险一金私密档案，还原个税净额倒扣并核算历年社保公积金少缴差额。 |
 | [`soia-pkm-baidu-netdisk-ops`](./soia-pkm-baidu-netdisk-ops/) | 百度官方 bdpan Skill 适配：浏览、搜索、传输、管理与只读 JSONL 扫描 | Use soia-pkm-baidu-netdisk-ops: 通过百度官方 bdpan Skill 登录、浏览或安全操作百度网盘，并在需要时生成只读 JSONL 扫描。 |
 | [`soia-pkm-bootstrap-vault-base`](./soia-pkm-bootstrap-vault-base/) | 先预览、再 create-only 初始化 AI-native Markdown vault | Use $soia-pkm-bootstrap-vault-base to preview a create-only AI-native vault scaffold; do not apply it until I approve. |
 | [`soia-pkm-bootstrap-vault-obsidian`](./soia-pkm-bootstrap-vault-obsidian/) | 先预览再安全合并 Bases、CSS 和可选 link format | Use $soia-pkm-bootstrap-vault-obsidian to preview a safe Obsidian configuration merge; preserve all existing settings and wait for my approval before applying. |
