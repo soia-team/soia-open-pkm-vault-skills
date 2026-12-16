@@ -91,6 +91,14 @@ def clean_obsidian_markdown(raw_text: str, note_dir: Path) -> Tuple[str, List[Tu
     # 2. Strip top-level # H1 (Wiki node already carries the title)
     text = re.sub(r"^\s*# .*\n+", "", text, count=1)
 
+    # 2b. Strip Obsidian > [!source] / > [!source]- metadata callout block
+    text = re.sub(
+        r"^> \[!source\]-?[^\n]*\n(?:>[^\n]*\n)*\s*",
+        "",
+        text,
+        flags=re.MULTILINE | re.IGNORECASE,
+    )
+
     # 3. Strip Obsidian-only trailing sections
     cut_positions = [text.find(sec) for sec in TRAILING_SECTIONS if text.find(sec) != -1]
     if cut_positions:

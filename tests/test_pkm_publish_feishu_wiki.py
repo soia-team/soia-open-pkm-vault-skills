@@ -31,6 +31,10 @@ tags: [测试]
 
 # 测试文稿
 
+> [!source]- 来源信息
+> **来源** ｜ @demo ｜ 2026-12-16
+> **抓取方式** ｜ fxtwitter API
+
 > [!tip] 一句话总结
 > 核心内容包含 ==重点高亮== 与 [[关联笔记|显示名]]。
 
@@ -53,6 +57,8 @@ tags: [测试]
 
         self.assertNotIn("tags: [测试]", cleaned)
         self.assertNotIn("# 测试文稿", cleaned)
+        self.assertNotIn("来源信息", cleaned)
+        self.assertNotIn("fxtwitter API", cleaned)
         self.assertNotIn("==", cleaned)
         self.assertNotIn("[[", cleaned)
         self.assertNotIn("## 我的看法", cleaned)

@@ -24,9 +24,12 @@ import argparse
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
-import urllib.request
 import urllib.error
+import urllib.parse
+import urllib.request
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
@@ -419,6 +422,205 @@ def archive_month_dir(article_root: Path, dt: datetime) -> Path:
     return article_root / f"{dt.year:04d}" / f"{dt.month:02d}"
 
 
+def clean_title_text(raw: str) -> str:
+    """Strip trailing t.co short links from tweet first-line titles."""
+    cleaned = re.sub(r"\s*https?://t\.co/\S+", "", raw or "").strip()
+    return cleaned or (raw or "").strip()
+
+
+def is_image_heavy_post(
+    raw_text: str,
+    media: list[dict],
+    threshold_chars: int = 200,
+    min_images: int = 2,
+) -> bool:
+    """Return True when a post has short text plus multiple images (e.g. infographic cards)."""
+    image_count = sum(1 for m in media if isinstance(m, dict) and m.get("type") == "image")
+    if image_count < min_images:
+        return False
+    stripped = re.sub(r"https?://\S+", "", raw_text or "")
+    stripped = re.sub(r"\s+", "", stripped)
+    return len(stripped) < threshold_chars
+
+
+def guess_image_ext(url: str) -> str:
+    """Infer a safe image file extension from URL path or query format."""
+    parsed = urllib.parse.urlparse(url or "")
+    qs = urllib.parse.parse_qs(parsed.query)
+    fmt = (qs.get("format") or [""])[0].lower()
+    if fmt in ("jpg", "jpeg", "png", "webp", "gif"):
+        return ".jpg" if fmt == "jpeg" else f".{fmt}"
+    ext = Path(parsed.path).suffix.lower()
+    if ext in (".jpg", ".jpeg", ".png", ".webp", ".gif"):
+        return ".jpg" if ext == ".jpeg" else ext
+    return ".jpg"
+
+
+def download_image(url: str, dest: Path, timeout: int = 20) -> bool:
+    """Download a remote image to ``dest`` using stdlib urllib."""
+    req = urllib.request.Request(
+        url, headers={"User-Agent": "Mozilla/5.0 soia-pkm-clip-x/1.2"}
+    )
+    try:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            data = r.read()
+        if not data:
+            return False
+        dest.write_bytes(data)
+        return True
+    except Exception as e:
+        print(f"  ⚠️ Image download failed ({url}): {e}", file=sys.stderr)
+        return False
+
+
+def localize_images(
+    body: str,
+    media: list[dict],
+    month_dir: Path,
+    asset_subdir: str,
+    downloader=download_image,
+) -> tuple[str, list[dict], list[Path]]:
+    """Download image assets into ``<month_dir>/_配图/<asset_subdir>/`` and rewrite Markdown links."""
+    asset_dir = month_dir / "_配图" / asset_subdir
+    local_paths: list[Path] = []
+    updated_media: list[dict] = []
+    img_idx = 0
+    for item in media:
+        m = dict(item)
+        if m.get("type") == "image" and m.get("url"):
+            img_idx += 1
+            ext = guess_image_ext(m["url"])
+            filename = f"{img_idx:02d}{ext}"
+            dest = asset_dir / filename
+            if downloader(m["url"], dest):
+                rel_ref = f"_配图/{asset_subdir}/{filename}"
+                m["local"] = rel_ref
+                body = body.replace(m["url"], rel_ref)
+                local_paths.append(dest)
+        updated_media.append(m)
+    return body, updated_media, local_paths
+
+
+def run_vision_ocr(image_path: Path, timeout: int = 45) -> str | None:
+    """Extract text from an image via macOS native Vision OCR (zero third-party Python deps)."""
+    if sys.platform != "darwin":
+        return None
+    swift_bin = shutil.which("swift")
+    helper = Path(__file__).resolve().parent / "vision_ocr.swift"
+    if not swift_bin or not helper.is_file():
+        return None
+    try:
+        proc = subprocess.run(
+            [swift_bin, str(helper), str(image_path)],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+        if proc.returncode != 0:
+            return None
+        return proc.stdout.strip()
+    except Exception:
+        return None
+
+
+def run_windows_ocr(image_path: Path, timeout: int = 45) -> str | None:
+    """Extract text via Windows 10/11 built-in WinRT OcrEngine (zero extra installs)."""
+    if sys.platform != "win32":
+        return None
+    ps_bin = shutil.which("powershell") or shutil.which("pwsh")
+    if not ps_bin:
+        return None
+    ps_script = (
+        "$ErrorActionPreference='Stop';"
+        "Add-Type -AssemblyName System.Runtime.WindowsRuntime;"
+        "$asTask=([System.WindowsRuntimeSystemExtensions].GetMethods()|Where-Object{$_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'})[0];"
+        "function Await($op,$t){$m=$asTask.MakeGenericMethod($t);$task=$m.Invoke($null,@($op));$task.Wait();return $task.Result};"
+        "[Windows.Storage.StorageFile,Windows.Storage,ContentType=WindowsRuntime]|Out-Null;"
+        "[Windows.Graphics.Imaging.BitmapDecoder,Windows.Graphics.Imaging,ContentType=WindowsRuntime]|Out-Null;"
+        "[Windows.Media.Ocr.OcrEngine,Windows.Media.Ocr,ContentType=WindowsRuntime]|Out-Null;"
+        "$f=Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync($args[0])) ([Windows.Storage.StorageFile]);"
+        "$s=Await ($f.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream]);"
+        "$d=Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($s)) ([Windows.Graphics.Imaging.BitmapDecoder]);"
+        "$b=Await ($d.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap]);"
+        "$e=[Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages();"
+        "if(-not $e){exit 2};"
+        "$r=Await ($e.RecognizeAsync($b)) ([Windows.Media.Ocr.OcrResult]);"
+        "$r.Lines | ForEach-Object { $_.Text }"
+    )
+    try:
+        proc = subprocess.run(
+            [ps_bin, "-NoProfile", "-Command", ps_script, str(image_path)],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+        if proc.returncode != 0:
+            return None
+        return proc.stdout.strip() or None
+    except Exception:
+        return None
+
+
+def run_tesseract_ocr(image_path: Path, timeout: int = 45) -> str | None:
+    """Cross-platform fallback OCR via system ``tesseract`` CLI (Linux/Windows/macOS)."""
+    tess_bin = shutil.which("tesseract")
+    if not tess_bin:
+        return None
+    for lang_arg in ("chi_sim+eng", "eng"):
+        try:
+            proc = subprocess.run(
+                [tess_bin, str(image_path), "stdout", "-l", lang_arg],
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                check=False,
+            )
+            if proc.returncode == 0 and proc.stdout.strip():
+                return proc.stdout.strip()
+        except Exception:
+            return None
+    return None
+
+
+def run_local_ocr(image_path: Path, timeout: int = 45) -> str | None:
+    """Cross-platform local OCR chain: macOS Vision -> Windows WinRT -> tesseract."""
+    for runner in (run_vision_ocr, run_windows_ocr, run_tesseract_ocr):
+        result = runner(image_path, timeout=timeout)
+        if result:
+            return result
+    return None
+
+
+def build_image_ocr_section(
+    image_paths: list[Path],
+    ui_lang: str = "zh",
+    ocr_runner=run_local_ocr,
+) -> tuple[str, int]:
+    """Build a Markdown section containing OCR text extracted from localized images."""
+    if not image_paths:
+        return "", 0
+    heading = "Image Text (OCR)" if ui_lang == "en" else "图片文字解析（OCR）"
+    page_prefix = "Image" if ui_lang == "en" else "图"
+    blocks: list[str] = []
+    recognized = 0
+    for idx, img_path in enumerate(image_paths, 1):
+        text = ocr_runner(img_path)
+        if text:
+            recognized += 1
+            blocks.append(f"### {page_prefix} {idx}\n\n{text}")
+    if not blocks:
+        fallback = (
+            "<!-- OCR unavailable on this platform; ask AI to transcribe images via vision -->"
+            if ui_lang == "en"
+            else "<!-- 当前环境不支持本地 OCR，请让 AI 使用视觉能力逐页转录图片文字 -->"
+        )
+        return f"\n## {heading}\n\n{fallback}\n", 0
+    return f"\n## {heading}\n\n" + "\n\n".join(blocks) + "\n", recognized
+
+
 def sanitize_title_for_filename(title: str, limit: int = 50) -> str:
     # filesystem-illegal chars + separator-like punctuation (colon/semicolon,
     # half- and full-width) — these join two meaningful phrases, so replace
@@ -553,6 +755,8 @@ def build_frontmatter(
         for m in media:
             lines.append(f"  - type: {m['type']}")
             lines.append(f"    url: {m['url']}")
+            if m.get("local"):
+                lines.append(f"    local: {m['local']}")
     else:
         lines.append("media: 0")
     if quoted:
@@ -597,6 +801,16 @@ def main():
     ap.add_argument("--force", action="store_true", help="Force re-archive even if already exists")
     ap.add_argument("--vault", help="Path to Obsidian vault (overrides OBSIDIAN_VAULT env)")
     ap.add_argument("--articles-dir", help="Article archive dir relative to vault (overrides OBSIDIAN_ARTICLES)")
+    ap.add_argument(
+        "--download-images",
+        action="store_true",
+        help="Download tweet/article images into <month>/_配图/ and rewrite links to local paths",
+    )
+    ap.add_argument(
+        "--ocr",
+        action="store_true",
+        help="Run cross-platform local OCR on downloaded images (implies --download-images; macOS Vision / WinRT / tesseract)",
+    )
     args = ap.parse_args()
 
     if not args.url:
@@ -665,7 +879,7 @@ def main():
         title_raw = (
             tweet.get("raw_text", {}).get("text") or tweet.get("text", "")
         ).strip().split("\n")[0]
-    title_raw = title_raw or f"@{handle}-{status_id}"
+    title_raw = clean_title_text(title_raw) or f"@{handle}-{status_id}"
 
     fn_title = sanitize_title_for_filename(title_raw, 50)
     filename = f"{dt_cst.strftime('%Y-%m-%d')}-X-{handle}-{fn_title}.md"
@@ -694,7 +908,24 @@ def main():
         body_meta = "single tweet"
 
     media = collect_media(chain, article if is_article else None)
-    sample_text = body[:1000] if body else ""
+    month_dir = archive_month_dir(article_root, dt_cst)
+    month_dir.mkdir(parents=True, exist_ok=True)
+
+    should_download = bool(args.download_images or args.ocr)
+    local_images: list[Path] = []
+    if should_download and any(m.get("type") == "image" for m in media):
+        asset_subdir = f"{dt_cst.strftime('%Y-%m-%d')}-X-{handle}-{status_id[-6:]}"
+        print(f"🖼️  Downloading images to _配图/{asset_subdir}/ ...", file=sys.stderr)
+        body, media, local_images = localize_images(body, media, month_dir, asset_subdir)
+
+    ui_lang = os.environ.get("X_ARCHIVE_LANG", "zh").lower()
+    ocr_section = ""
+    ocr_count = 0
+    if args.ocr and local_images:
+        print(f"🔎 Running OCR on {len(local_images)} image(s) ...", file=sys.stderr)
+        ocr_section, ocr_count = build_image_ocr_section(local_images, ui_lang=ui_lang)
+
+    sample_text = (body[:1000] if body else "") + (ocr_section[:1000] if ocr_section else "")
     lang = detect_language(sample_text, root.get("lang"))
 
     fm = build_frontmatter(
@@ -710,7 +941,6 @@ def main():
 
     # UI language for section headings. Default: zh (Chinese).
     # Set X_ARCHIVE_LANG=en to use English headings.
-    ui_lang = os.environ.get("X_ARCHIVE_LANG", "zh").lower()
     if ui_lang == "en":
         L = {
             "source": "Source", "method": "Method", "metrics": "Metrics",
@@ -770,7 +1000,7 @@ def main():
 ## {L['content']}
 
 {body}
-{translation_section}{quoted_section}
+{ocr_section}{translation_section}{quoted_section}
 ## {L['thoughts']}
 
 {L['thoughts_hint']}
@@ -782,8 +1012,6 @@ def main():
 """
 
     # write
-    month_dir = archive_month_dir(article_root, dt_cst)
-    month_dir.mkdir(parents=True, exist_ok=True)
     if existing and args.force:
         # Force re-archives from the pre-month-layout version should be
         # written to the canonical month directory. The operator can migrate
@@ -804,15 +1032,24 @@ def main():
     print(f"  Published: {published_at_str} CST")
     print(f"  Language: {lang}")
     print(f"  Content length: {len(body):,} chars")
-    print(f"  Media: {len(media)}")
+    print(f"  Media: {len(media)}" + (f" (localized: {len(local_images)})" if local_images else ""))
+    if args.ocr:
+        print(f"  OCR: {ocr_count}/{len(local_images)} image(s) recognized")
     print(f"  Metrics: {metrics_line}")
     print()
     print("👉 Next step (AI):")
     print(f"   1. Open {rel}")
     print(f"   2. Fill '## Summary' (30-80 chars)")
     print(f"   3. Fill frontmatter topics / people")
+    next_idx = 4
+    if not args.ocr and is_image_heavy_post(re.sub(r"!\[[^\]]*\]\([^)]*\)", "", body), media):
+        print(
+            f"   {next_idx}. Detected image-heavy card post — re-run with --download-images --ocr "
+            "or transcribe image text via vision"
+        )
+        next_idx += 1
     if lang != "zh":
-        print(f"   4. (Optional) Fill '## Translation' if user asks")
+        print(f"   {next_idx}. (Optional) Fill '## Translation' if user asks")
 
 
 if __name__ == "__main__":

@@ -76,6 +76,82 @@ class ArchiveXTests(unittest.TestCase):
                 root / "2026-01-01-source.md",
             )
 
+    def test_clean_title_text_strips_trailing_tco_link(self) -> None:
+        self.assertEqual(
+            archive_x.clean_title_text("如何用第一性原理解决任何问题 https://t.co/AbCd1234"),
+            "如何用第一性原理解决任何问题",
+        )
+        self.assertEqual(
+            archive_x.clean_title_text("https://t.co/OnlyLink"),
+            "https://t.co/OnlyLink",
+        )
+
+    def test_is_image_heavy_post_detects_short_caption_multi_image_cards(self) -> None:
+        media = [
+            {"type": "image", "url": "https://pbs.twimg.com/media/1.jpg"},
+            {"type": "image", "url": "https://pbs.twimg.com/media/2.jpg"},
+        ]
+        self.assertTrue(archive_x.is_image_heavy_post("图解手册 https://t.co/x", media))
+        self.assertFalse(archive_x.is_image_heavy_post("长文" * 150, media))
+        self.assertFalse(archive_x.is_image_heavy_post("单图", media[:1]))
+
+    def test_guess_image_ext_handles_query_and_path(self) -> None:
+        self.assertEqual(
+            archive_x.guess_image_ext("https://pbs.twimg.com/media/abc?format=png&name=orig"),
+            ".png",
+        )
+        self.assertEqual(
+            archive_x.guess_image_ext("https://pbs.twimg.com/media/abc.jpeg?name=orig"),
+            ".jpg",
+        )
+        self.assertEqual(
+            archive_x.guess_image_ext("https://pbs.twimg.com/media/noext"),
+            ".jpg",
+        )
+
+    def test_localize_images_downloads_and_rewrites_markdown_and_media(self) -> None:
+        url1 = "https://pbs.twimg.com/media/one.jpg?name=orig"
+        url2 = "https://pbs.twimg.com/media/two.png?name=orig"
+        body = f"标题\n\n![]({url1})\n\n![]({url2})"
+        media = [
+            {"type": "image", "url": url1},
+            {"type": "image", "url": url2},
+            {"type": "mosaic", "url": "https://mosaic.example/m.jpg"},
+        ]
+
+        def fake_download(url: str, dest: Path) -> bool:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(b"fake-img")
+            return True
+
+        with tempfile.TemporaryDirectory(prefix="clip-x-img-") as temp:
+            month_dir = Path(temp)
+            new_body, new_media, local_paths = archive_x.localize_images(
+                body, media, month_dir, "2026-12-16-X-demo-123456", downloader=fake_download
+            )
+            self.assertEqual(len(local_paths), 2)
+            self.assertIn("![](_配图/2026-12-16-X-demo-123456/01.jpg)", new_body)
+            self.assertIn("![](_配图/2026-12-16-X-demo-123456/02.png)", new_body)
+            self.assertEqual(new_media[0]["local"], "_配图/2026-12-16-X-demo-123456/01.jpg")
+            self.assertEqual(new_media[1]["local"], "_配图/2026-12-16-X-demo-123456/02.png")
+            self.assertNotIn("local", new_media[2])
+
+    def test_build_image_ocr_section_and_fallback(self) -> None:
+        paths = [Path("/tmp/01.jpg"), Path("/tmp/02.jpg")]
+        section, count = archive_x.build_image_ocr_section(
+            paths, ui_lang="zh", ocr_runner=lambda p: f"识别内容:{p.name}"
+        )
+        self.assertEqual(count, 2)
+        self.assertIn("## 图片文字解析（OCR）", section)
+        self.assertIn("### 图 1\n\n识别内容:01.jpg", section)
+        self.assertIn("### 图 2\n\n识别内容:02.jpg", section)
+
+        fallback_section, fallback_count = archive_x.build_image_ocr_section(
+            paths, ui_lang="zh", ocr_runner=lambda _: None
+        )
+        self.assertEqual(fallback_count, 0)
+        self.assertIn("当前环境不支持本地 OCR", fallback_section)
+
 
 if __name__ == "__main__":
     unittest.main()
