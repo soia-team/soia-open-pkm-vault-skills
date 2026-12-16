@@ -152,6 +152,44 @@ class ArchiveXTests(unittest.TestCase):
         self.assertEqual(fallback_count, 0)
         self.assertIn("当前环境不支持本地 OCR", fallback_section)
 
+    def test_render_zh_cards_generates_editorial_light_html_with_tip_box(self) -> None:
+        render_script = SCRIPT.parent / "render_zh_cards.py"
+        spec = importlib.util.spec_from_file_location("render_zh_cards", render_script)
+        assert spec and spec.loader
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+
+        cover_html = mod.render_card_html(
+            {
+                "type": "cover",
+                "title": "测试封面",
+                "lead": "学习本身产生复利。",
+                "tip_label": "规则",
+                "tip": "先问五年后是否增值。",
+            },
+            series_title="测试系列",
+            page_no=1,
+        )
+        self.assertIn("background: #FFFFFF", cover_html)
+        self.assertIn("tip-box", cover_html)
+        self.assertIn("先问五年后是否增值。", cover_html)
+
+        card_html = mod.render_card_html(
+            {
+                "type": "card",
+                "tag": "第 01 节",
+                "title": "金钱",
+                "bullets": ["财务规划", "复利思维"],
+                "tip_label": "行动提示",
+                "tip": "先理清现金流。",
+            },
+            series_title="测试系列",
+            page_no=3,
+        )
+        self.assertIn("财务规划", card_html)
+        self.assertIn("行动提示", card_html)
+        self.assertIn("<span>3</span>", card_html)
+
 
 if __name__ == "__main__":
     unittest.main()
