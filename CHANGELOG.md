@@ -1,3 +1,12 @@
+## [1.15.18] - 2026-12-16
+
+### Added
+- `soia-pkm-audit-personal-benefits` (`v1.0.0`): 个人薪酬与五险一金合规核算技能。
+
+### Changed
+- `soia-pkm-clip-x` (`v1.2.0`): 自动清理标题尾部 `t.co` 短链；新增 `--download-images` 图片本地化至 `_配图/` 与 `--ocr` 跨平台本地 OCR 链（macOS 原生 Apple Vision → Windows WinRT → `tesseract` → AI 视觉降级）及图卡推文自动提示。
+- `soia-pkm-publish-feishu-wiki` (`v1.0.1`): 推送飞书 Wiki 时自动清洗 `> [!source]` 来源信息块，避免与头部元数据重复。
+
 ## [1.15.17] - 2026-12-13
 
 ### Changed
