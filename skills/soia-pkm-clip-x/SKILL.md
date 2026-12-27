@@ -1,9 +1,9 @@
 ---
 name: soia-pkm-clip-x
 description: 将单条 X/Twitter 推文、thread 或 Article 归档到 Obsidian vault。触发：「归档这条 X」「clip 这条推文」「整理这条 thread」
-version: 1.3.0
+version: 1.3.1
 created_at: 2026-07-02 03:51:43
-updated_at: 2026-12-16 12:35:00
+updated_at: 2026-12-21 19:12:00
 created_by: claude opus 4.6
 updated_by: gemini-4-hydrogen
 ---
@@ -19,7 +19,7 @@ updated_by: gemini-4-hydrogen
 | 客户想要 | 技能会做 | 客户能看到 |
 |---|---|---|
 | 归档单条推文、thread 或 X Article | 调用 `archive_x.py` 走免密 FxTwitter API（兜底 syndication），回溯 thread、展开 `t.co`、提取 `content.blocks[]` 与首图；支持 `--download-images` 本地化配图与 `--ocr` 解析图文卡文字 | `<articles>/<YYYY>/<MM>/` Markdown 笔记、本地 `_配图/`、OCR 全文、摘要、双链与 MOC 更新 |
-| 归档外文推文、翻译图文卡或导出 PDF | 自动补充自然中文意译段（`## 中文译文`）；外文信息图卡可调用 `scripts/render_zh_cards.py` 按出版级白底杂志风（含底部「规则/行动提示」框）批量渲染 2x 高清中文图卡；请求导出 PDF 时走 Obsidian 原生导出参考 | 双语对照归档笔记（原文在上 + 中文图卡与译文在下）或原生 PDF |
+| 归档外文推文、翻译图文卡或导出 PDF | 自动补充自然中文意译段（`## 中文译文`）；图表/示意图/流程图**默认保持原图结构不变**原地译为中文（`XX_zh.png`），仅暗黑/低可读性轮播卡或用户明确要求重排时才调用 `scripts/render_zh_cards.py` 渲染白底杂志风中文图卡；请求导出 PDF 时走 Obsidian 原生导出参考 | 双语对照归档笔记（原文与原图在上 + 中文图与译文在下）或原生 PDF |
 | 批量导入 Telegram「我的收藏」X 链接 | 解析 JSON 导出（或按授权走 MTProto），先 `--dry-run` 预览再去重归档 | 新增/跳过篇数与异常链接清单 |
 
 ### 客户如何使用
@@ -45,7 +45,9 @@ updated_by: gemini-4-hydrogen
 1. **路径发现优先级**：vault 按 `--vault` → `OBSIDIAN_VAULT` → 私有 `config.yml` → cwd 向上找 `AGENTS.md`/`.obsidian`；文章目录按 `--articles-dir` → `OBSIDIAN_ARTICLES` → 私有 `config.yml` → `Articles/` 兜底（向 stderr 打警告且退出码 0）。
 2. **抓取与正文处理**：`python3 scripts/archive_x.py <URL> [--force] [--vault <path>] [--articles-dir <dir>] [--download-images] [--ocr]` 按 frontmatter `url` 去重，自动清理标题尾部 `t.co` 短链，优先以 FxTwitter facet `replacement` 展开短链；正文含论文/附件链接时只保留 canonical URL，下载与提取交给 `soia-pkm-clip-drive/scripts/archive_pdf.py --deep`。
    - **图片本地化与图卡文字解析**：遇到「短正文 + 多图（信息图/翻译图卡）」或需推送飞书 Wiki 时，加 `--download-images`（自动下载至 `<YYYY>/<MM>/_配图/<subdir>/` 并改写相对路径）与 `--ocr`（自动隐含 `--download-images`，跨平台本地 OCR 链：`macOS 原生 Apple Vision` → `Windows WinRT OcrEngine` → `tesseract CLI`，写入 `## 图片文字解析（OCR）`；若环境无可用引擎则优雅降级留占位，由 AI 视觉逐页转录整理）。
-   - **外文图文卡中文图自动生成（出版级白底杂志风）**：当用户要求「翻译图片 / 生成中文图卡」时，先跑 `--download-images --ocr` 提取原图文字，由 AI 翻译并提炼每页底部「规则 / 行动提示」小框后写入 JSON spec，调用 `python3 scripts/render_zh_cards.py --spec <spec.json> --out-dir <month>/_配图/<subdir>` 生成 2x 高清白底杂志风中文图（`01_zh.png`…，统一纯白纸底 + 藏青衬线标题 + 浅灰蓝提示框，避免复刻暗黑低可读性原图）。
+   - **外文图片翻译为中文（双模式分流）**：
+     - **原结构保真翻译（默认，必用于图表/流程图/架构图/曲线图）**：保持原图的布局、配色、坐标轴、箭头、分栏与节点关系不变，**不要改变结构**，也不要套进白底杂志风重排模板；逐项原地译为中文（优先用 HTML/SVG + Headless 浏览器按原图比例 2x 截图输出 `XX_zh.png` 并视觉验收，保证中文字体锐利且不出现拼错或位置漂移；原文保留原图 `XX.jpg/png`，译文嵌入 `XX_zh.png`）。
+     - **白底杂志风重排（可选，仅用于暗黑/低可读性纯文字轮播卡或用户明确要求重排）**：先跑 `--download-images --ocr` 提取原图文字，由 AI 翻译并提炼底部「规则 / 行动提示」小框后写入 JSON spec，调用 `python3 scripts/render_zh_cards.py --spec <spec.json> --out-dir <month>/_配图/<subdir>` 生成 2x 高清白底杂志风中文图（`01_zh.png`…）。
 3. **AI 补全与边界**：归档后补 `## 摘要`（含来源与拉取时间、一句话总结、如何阅读）、1–3 个 `topics`/`people` 双链；图文卡正文按「`## 一、原文`（原版图文在上）→ `## 二、图文翻译`（中文高清图卡 + 完整文字译文在下）」组织；`language != zh` 默认补完整意译；`## 我的看法` **永远留空**。
 4. **文件名与 frontmatter**：写入 `<articles>/<YYYY>/<MM>/<YYYY-MM-DD>-X-<handle>-<title前50字>.md`（同日同作者重复加 `-<status_id 后6位>`），字段含 `tags:[文章摘抄]`、`source: X`、`url`、`author`、`handle`、`published_at`、`captured_at`、`language`、`type(tweet|thread|article)`、`topics`、`people`、`media`（视频仅记 mp4 直链）、`content_complete`、`metrics`。纯转推空内容告警；404 建议 archive.org；5xx 重试后兜底 syndication。
 5. **扩展工作流**：PDF 原生导出见 [references/obsidian-pdf-export.md](references/obsidian-pdf-export.md)；Telegram 批量同步见 [references/telegram-sync.md](references/telegram-sync.md)。
