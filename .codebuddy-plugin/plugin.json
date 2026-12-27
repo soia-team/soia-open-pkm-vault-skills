@@ -43,7 +43,8 @@
     "./skills/soia-pkm-transcribe-media",
     "./skills/soia-pkm-transform-article-notebooklm",
     "./skills/soia-pkm-transform-article-visual",
-    "./skills/soia-pkm-translate-article-zh"
+    "./skills/soia-pkm-translate-article-zh",
+    "./skills/soia-pkm-write-tech-article"
   ],
   "expertType": "agent",
   "agentName": "soia-pkm-vault",

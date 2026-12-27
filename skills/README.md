@@ -2,7 +2,7 @@
 
 > Generated from `skills/*/SKILL.md` and optional `agents/openai.yaml`.
 > Do not edit by hand. Run `python3 scripts/generate_skill_catalog.py`.
-> Discoverable by `npx skills add soia-team/soia-open-pkm-vault-skills -l`: 35 skills.
+> Discoverable by `npx skills add soia-team/soia-open-pkm-vault-skills -l`: 36 skills.
 
 ## Source Fields
 
@@ -50,6 +50,7 @@
 | [`soia-pkm-transform-article-notebooklm`](./soia-pkm-transform-article-notebooklm/) | 用 NotebookLM 将文章转换为学习材料 |  |
 | [`soia-pkm-transform-article-visual`](./soia-pkm-transform-article-visual/) | 把文章转换为长图、信息图、海报、封面、插画等视觉产物。HTML/CSS 截图为本地默认方案，可选 Open Design 或 Codex 图生成 |  |
 | [`soia-pkm-translate-article-zh`](./soia-pkm-translate-article-zh/) | 三模式翻译技能（quick 直译 / normal 先分析术语受众再译 / refined 审校润色出版级），把长文机械分块保证术语一致，产出独立译文文件，不覆盖原文。 |  |
+| [`soia-pkm-write-tech-article`](./soia-pkm-write-tech-article/) | 撰写仓无关的研发工程技术文章，覆盖故障复盘、架构深潜与横评实证，强制清晰标题、7 要素与图文证据。 | 请用 $soia-pkm-write-tech-article 按清晰标题公式、7 要素与图文证据要求撰写一篇研发工程技术文章。 |
 
 ## Registry Export
 
