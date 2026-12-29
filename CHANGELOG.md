@@ -1,3 +1,8 @@
+## [1.15.21] - 2026-12-29
+
+### Changed
+- `soia-pkm-profile-company` (`v1.7.0`): 新增第 15 维「商业征信四维风险扫描（自身风险 / 关联风险 / 历史风险 / 提示信息）」，在 `company_risk_score.py` 中新增 `risk_quadrants` 结构化打分（`HIGH_RELATED_RISK_EXPOSURE` / `HISTORICAL_RISK_FOOTPRINT`）与四维风险扫描表渲染；同步完善第 14 维官网招采审计中的“低参保高额中标商”核验与公开工商边界声明。
+
 ## [1.15.20] - 2026-12-29
 
 ### Added
