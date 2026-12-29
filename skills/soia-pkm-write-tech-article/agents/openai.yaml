@@ -1,0 +1,4 @@
+interface:
+  display_name: "Write Tech Article"
+  short_description: "撰写仓无关的研发工程技术文章，覆盖故障复盘、架构深潜与横评实证，强制清晰标题、7 要素与图文证据。"
+  default_prompt: "请用 $soia-pkm-write-tech-article 按清晰标题公式、7 要素与图文证据要求撰写一篇研发工程技术文章。"

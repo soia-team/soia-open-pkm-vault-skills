@@ -71,6 +71,30 @@ tags: [测试]
         self.assertEqual(images[0][1], (note_dir / "_配图/00-mindmap.png").resolve())
         self.assertEqual(images[0][2], "思维导图")
 
+    def test_clean_obsidian_markdown_strips_ocr_draft_section(self) -> None:
+        raw = """# Title
+
+## 原文
+
+Hello.
+
+## 图片文字解析（OCR）
+
+### 图 9
+
+How peopie expect tneir stanaard of living
+
+## 中文译文
+
+你好。
+"""
+        cleaned, images = MOD.clean_obsidian_markdown(raw, Path("/tmp/vault"))
+        self.assertNotIn("图片文字解析", cleaned)
+        self.assertNotIn("peopie", cleaned)
+        self.assertIn("## 原文", cleaned)
+        self.assertIn("## 中文译文", cleaned)
+        self.assertEqual(images, [])
+
 
 if __name__ == "__main__":
     unittest.main()

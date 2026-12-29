@@ -2,7 +2,7 @@
 
 > Generated from `skills/*/SKILL.md` and optional `agents/openai.yaml`.
 > Do not edit by hand. Run `python3 scripts/generate_skill_catalog.py`.
-> Discoverable by `npx skills add soia-team/soia-open-pkm-vault-skills -l`: 35 skills.
+> Discoverable by `npx skills add soia-team/soia-open-pkm-vault-skills -l`: 36 skills.
 
 ## Source Fields
 
@@ -42,7 +42,7 @@
 | [`soia-pkm-maintain-vault-health`](./soia-pkm-maintain-vault-health/) | 只读检查整个知识库或指定模块，并按授权重建地图或周报 | Use $soia-pkm-maintain-vault-health to audit the whole knowledge base or selected module without changing notes, then summarize structural risks. |
 | [`soia-pkm-manage-vault-lifecycle`](./soia-pkm-manage-vault-lifecycle/) | 整理整个知识库或指定模块，先出清单再安全执行 | Use $soia-pkm-manage-vault-lifecycle to plan this knowledge-base or selected-module reorganization; do not delete, rename, or move anything until I confirm the manifest. |
 | [`soia-pkm-organize-article-moc`](./soia-pkm-organize-article-moc/) | 整理 Obsidian 文章库并安全同步两级 MOC；单篇默认增量，全量重建先预检未知主题。 | Use soia-pkm-organize-article-moc: 整理文章元数据与主题；单篇归档使用 rebuild_moc.py --article 增量同步，只有明确全量任务才在 dry-run 后执行 --full-rebuild。 |
-| [`soia-pkm-profile-company`](./soia-pkm-profile-company/) | 一句话调研任意中国大陆企业主体及你关心的高管：执行合规开源尽调、多层递归子公司穿透、历史高管与未合并档案排查、强披露甲方关联交易账本核查、空壳与社保缺口体检及红黄绿灯风险评级，产出持久化《企业尽调与风险审计报告》 |  |
+| [`soia-pkm-profile-company`](./soia-pkm-profile-company/) | 一句话调研任意中国大陆企业主体及你关心的高管：执行合规开源尽调、多层递归子公司穿透、历史高管与未合并档案排查、企业官网深度审计（信息披露与全量招采中标穿透）、强披露甲方关联交易账本核查、空壳与社保缺口体检及红黄绿灯风险评级，产出持久化《企业尽调与风险审计报告》 |  |
 | [`soia-pkm-profile-creator`](./soia-pkm-profile-creator/) | 对知识库内任意人物（外部博主、公众人物或用户本人）及企业主体执行量化统计、全量精读、合法公开尽调与风险审计，产出可增量进化的《人物/主体画像与风险审计》及 2x 高清真图 |  |
 | [`soia-pkm-publish-feishu-wiki`](./soia-pkm-publish-feishu-wiki/) | 将 Obsidian 笔记、深度整理稿与配图按本地目录镜像推送到飞书 Wiki 知识库，并自动清洗双链语法、原位嵌入图片及维护索引目录 |  |
 | [`soia-pkm-query-vault`](./soia-pkm-query-vault/) | 只读搜索整个知识库或指定模块，并区分当前、稳定、证据与历史来源 | Use $soia-pkm-query-vault to search the whole knowledge base or selected module for this question. Distinguish filename hits from extracted/OCR content hits, cite the source path, and never change files. |
@@ -50,6 +50,7 @@
 | [`soia-pkm-transform-article-notebooklm`](./soia-pkm-transform-article-notebooklm/) | 用 NotebookLM 将文章转换为学习材料 |  |
 | [`soia-pkm-transform-article-visual`](./soia-pkm-transform-article-visual/) | 把文章转换为长图、信息图、海报、封面、插画等视觉产物。HTML/CSS 截图为本地默认方案，可选 Open Design 或 Codex 图生成 |  |
 | [`soia-pkm-translate-article-zh`](./soia-pkm-translate-article-zh/) | 三模式翻译技能（quick 直译 / normal 先分析术语受众再译 / refined 审校润色出版级），把长文机械分块保证术语一致，产出独立译文文件，不覆盖原文。 |  |
+| [`soia-pkm-write-tech-article`](./soia-pkm-write-tech-article/) | 撰写仓无关的研发工程技术文章，覆盖故障复盘、架构深潜与横评实证，强制清晰标题、7 要素与图文证据。 | 请用 $soia-pkm-write-tech-article 按清晰标题公式、7 要素与图文证据要求撰写一篇研发工程技术文章。 |
 
 ## Registry Export
 

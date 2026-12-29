@@ -104,6 +104,13 @@ def clean_obsidian_markdown(raw_text: str, note_dir: Path) -> Tuple[str, List[Tu
     if cut_positions:
         text = text[:min(cut_positions)].rstrip() + "\n"
 
+    # 3b. Strip raw local OCR draft section (avoid leaking noisy OCR text into Feishu)
+    text = re.sub(
+        r"(?ms)^## 图片文字解析(?:（OCR）)?\s*\n.*?(?=^## |\Z)",
+        "",
+        text,
+    )
+
     # 4. Remove ==highlight== markers while preserving inner text
     text = text.replace("==", "")
 

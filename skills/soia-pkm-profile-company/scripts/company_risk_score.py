@@ -418,6 +418,33 @@ def evaluate_company(data: dict[str, Any]) -> RiskReport:
                 )
             )
 
+    # 14. Official Website Deep Audit (v1.6.0: disclosure completeness & procurement vendor penetration)
+    web_audit = data.get("official_website_audit")
+    if isinstance(web_audit, dict):
+        missing_cols = web_audit.get("missing_mandatory_disclosures") or []
+        if missing_cols:
+            score += 5
+            findings.append(
+                RiskFinding(
+                    "AMBER",
+                    "WEBSITE_DISCLOSURE_GAP",
+                    "官网法定信息披露栏目尚有缺项",
+                    f"未见公开挂网栏目：{'、'.join(str(x) for x in missing_cols)}",
+                )
+            )
+        proc_summary = web_audit.get("procurement_summary") or {}
+        zero_vendors = proc_summary.get("related_vendor_zero_awards") or []
+        if zero_vendors:
+            score += 5
+            findings.append(
+                RiskFinding(
+                    "AMBER",
+                    "RELATED_VENDOR_ZERO_AWARDS",
+                    "公开招采中关键关联方零中标（存在市场化替代信号）",
+                    f"全量已成交招采中未见中标的关联方：{'、'.join(str(x) for x in zero_vendors)}",
+                )
+            )
+
     red_count = sum(1 for f in findings if f.level == "RED")
     amber_count = sum(1 for f in findings if f.level == "AMBER")
     if red_count >= 1 or score >= 45:
@@ -578,6 +605,46 @@ def render_markdown(data: dict[str, Any], report: RiskReport) -> str:
             lines.append(
                 f"| {d.get('period', '-')} | {float(d.get('amount_wan') or 0):,.2f} | {d.get('note', '-')} |"
             )
+
+    web_audit = data.get("official_website_audit")
+    if isinstance(web_audit, dict):
+        lines.extend(["", "## 官网深度审计（信息披露与招投标穿透）", ""])
+        if web_audit.get("url"):
+            lines.append(f"- **官网地址**：`{web_audit['url']}`")
+        if web_audit.get("governance_summary"):
+            lines.append(f"- **治理与组织架构**：{web_audit['governance_summary']}")
+        missing_cols = web_audit.get("missing_mandatory_disclosures") or []
+        if missing_cols:
+            lines.append(f"- **未挂网披露栏目**：{'、'.join(str(x) for x in missing_cols)}")
+        proc_summary = web_audit.get("procurement_summary") or {}
+        if proc_summary:
+            total_n = proc_summary.get("total_notices", "-")
+            awarded_n = proc_summary.get("awarded_count", "-")
+            lines.append(f"- **官网招采总量**：公告 `{total_n}` 条 / 成交中标 `{awarded_n}` 条")
+            pool = proc_summary.get("it_outsourcing_pool") or []
+            if pool:
+                lines.append(f"- **IT 通用外包人力框架池**：{'、'.join(str(x) for x in pool)}")
+            key_vendors = proc_summary.get("key_vendors") or []
+            if key_vendors:
+                lines.extend(
+                    [
+                        "",
+                        "| 采购项目 | 中标/成交供应商 | 金额（万元） | 采购方式 |",
+                        "| --- | --- | ---: | :---: |",
+                    ]
+                )
+                for kv in key_vendors:
+                    lines.append(
+                        f"| {kv.get('project', '-')} | {kv.get('vendor', '-')} | {float(kv.get('amount_wan') or 0):,.2f} | {kv.get('method', '-')} |"
+                    )
+        field_notes = web_audit.get("field_intel_notes") or []
+        if field_notes:
+            lines.extend(["", "### 一线知情补充与公开数据交叉印证", ""])
+            for item in field_notes:
+                if isinstance(item, dict):
+                    lines.append(f"- **{item.get('note', '-')}**（交叉印证：{item.get('cross_check', '-')}）")
+                else:
+                    lines.append(f"- {item}")
 
     lines.extend(
         [

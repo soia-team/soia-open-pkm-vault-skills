@@ -6,13 +6,13 @@
 
 **Stop hoarding links you never reopen — turn scattered material into usable knowledge**
 
-Local Markdown, no platform lock-in; 29 skills spanning Capture → Transcribe → Organize → Distill → Transform → Audit
+Local Markdown, no platform lock-in; 30 featured skills (full list in [`skills/README.md`](skills/README.md)) spanning Capture → Transcribe → Organize → Distill → Transform → Audit
 
 [中文](README.md) · English · [Skill Index](skills/README.md) · [Changelog](CHANGELOG.md) · [Ecosystem Portal](https://github.com/soia-team/soia-open-skills)
 
 <p align="center">
   <img alt="plugin version" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fsoia-team%2Fsoia-open-pkm-vault-skills%2Fmain%2F.claude-plugin%2Fplugin.json&query=%24.version&label=plugin&color=F5A623&prefix=v">
-  <img alt="skills" src="https://img.shields.io/badge/skills-29-brightgreen">
+  <img alt="skills" src="https://img.shields.io/badge/skills-30-brightgreen">
   <img alt="hosts" src="https://img.shields.io/badge/hosts-Claude%20%C2%B7%20Codex%20%C2%B7%20WorkBuddy-8A2BE2">
   <img alt="always-on cost" src="https://img.shields.io/badge/always--on-~2.4k%20tok-lightgrey">
   <img alt="license" src="https://img.shields.io/github/license/soia-team/soia-open-pkm-vault-skills?color=blue">
@@ -44,7 +44,7 @@ flowchart LR
 | **Cloud drives, docs & reading library** | `alipan-curator` / `baidu-netdisk-ops` / `clip-drive` / `library-weread-sync` → `query-vault` | Catalog indexes, searchable extracted docs, WeRead highlights sync, read-only evidence-ranked vault search |
 | **Zero-to-one Obsidian vault** | `bootstrap-vault-base` → `bootstrap-vault-obsidian` → `manage-vault-lifecycle` → `log-agent-sessions` | Neutral Markdown scaffold + Obsidian Bases/CSS merge + minimal AI session change snapshots |
 
-## 29 skills
+## 30 featured skills
 
 ### 01 Build and maintain　`Requirements and conventions → local vault structure`
 
@@ -99,6 +99,7 @@ flowchart LR
 |---|---|:-:|
 | [`soia-pkm-transform-article-visual`](https://github.com/soia-team/soia-open-skills/blob/main/docs/skills/soia-pkm-transform-article-visual.md) | Turns an article into long images, infographics, posters and covers (local HTML/CSS screenshot by default) | ✅ |
 | [`soia-pkm-transform-article-notebooklm`](https://github.com/soia-team/soia-open-skills/blob/main/docs/skills/soia-pkm-transform-article-notebooklm.md) | Turns an article into quizzes, flashcards, mind maps and podcasts via NotebookLM | 🟡 |
+| [`soia-pkm-write-tech-article`](./skills/soia-pkm-write-tech-article/) | Writes repo-agnostic engineering tech articles (postmortems, architecture deep dives, benchmarks) with clear title formulas, 7 required elements, scope-sized length, and visual evidence | ✅ |
 
 ✅ Works right after install　🟡 Needs local tools, login sessions or API keys; run the built-in `doctor` check first to see what is missing
 
@@ -116,7 +117,7 @@ flowchart LR
 
 ## Install
 
-Any of three hosts. Installing the domain plugin brings all 29 skills at once.
+Any of three hosts. Installing the domain plugin brings every skill in this repo at once.
 
 Publishing and local installation are separate: the default is one skill for one project and one explicit host. Global, whole-domain or all-host scope requires an explicit choice and a dry-run first; publishing never syncs to local hosts automatically.
 
@@ -143,7 +144,7 @@ Restart the client, then summon **Soia · 知识库管家** under Experts → My
 
 | Path | Purpose |
 |---|---|
-| [`skills/`](./skills/) | Source directories for all 29 skills (`SKILL.md` is the single cross-agent source of truth) |
+| [`skills/`](./skills/) | Source directories for all skills in this repo (see generated `skills/README.md` for the full count); `SKILL.md` is the single cross-agent source of truth |
 | [`skills/README.md`](./skills/README.md) | Machine-generated catalog index from `scripts/generate_skill_catalog.py` (do not hand-edit) |
 | [`SKILL_SPEC.md`](./SKILL_SPEC.md) | Authoring, frontmatter, audit and acceptance contract |
 | [`DATA_STORAGE_SPEC.md`](./DATA_STORAGE_SPEC.md) | Unified config (`~/.config/soia-skills/`), state/cache/temp isolation and privacy rules |
