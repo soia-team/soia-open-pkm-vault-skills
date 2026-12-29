@@ -1,3 +1,12 @@
+## [1.15.20] - 2026-12-29
+
+### Added
+- `soia-pkm-write-tech-article`: 迁入研发技术文章写作技能并补齐标题与架构图规范。
+
+### Changed
+- `soia-pkm-profile-company` (`v1.6.0`): 新增第 14 维「企业官网深度审计」（官方信息披露全栏目扫描、官网招投标/采购中心全库与 IT 外包框架池穿透、职场/招聘采购交叉印证、一线知情隔离标注规范），并在 `company_risk_score.py` 中新增 `official_website_audit` 结构化评分（`WEBSITE_DISCLOSURE_GAP` / `RELATED_VENDOR_ZERO_AWARDS`）与 Markdown 报告渲染。
+- `soia-pkm-clip-x` / `soia-pkm-translate-article-zh` / `soia-pkm-publish-feishu-wiki`: 同步 X 归档/译文保真配图与飞书发布剥离 OCR 草稿改动。
+
 ## [1.15.19] - 2026-12-16
 
 ### Added
