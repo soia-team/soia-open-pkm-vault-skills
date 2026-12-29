@@ -445,6 +445,32 @@ def evaluate_company(data: dict[str, Any]) -> RiskReport:
                 )
             )
 
+    # 15. Four-Quadrant Credit Risk Scan (v1.7.0: self / related / historical / notice)
+    rq = data.get("risk_quadrants")
+    if isinstance(rq, dict):
+        rel_cnt = int(rq.get("related_risk_count") or 0)
+        hist_cnt = int(rq.get("historical_risk_count") or 0)
+        if rel_cnt >= 20:
+            score += 5
+            findings.append(
+                RiskFinding(
+                    "AMBER",
+                    "HIGH_RELATED_RISK_EXPOSURE",
+                    "征信关联风险条数偏高（需核查风险传导源）",
+                    f"关联风险 {rel_cnt} 条（自身风险 {int(rq.get('self_risk_count') or 0)} 条），需区分来自股东、子公司还是财务参股被投方",
+                )
+            )
+        if hist_cnt >= 5:
+            score += 5
+            findings.append(
+                RiskFinding(
+                    "AMBER",
+                    "HISTORICAL_RISK_FOOTPRINT",
+                    "存在较多历史风险记录",
+                    f"历史风险 {hist_cnt} 条，需核查是否已彻底清偿或存在换壳遗留隐患",
+                )
+            )
+
     red_count = sum(1 for f in findings if f.level == "RED")
     amber_count = sum(1 for f in findings if f.level == "AMBER")
     if red_count >= 1 or score >= 45:
@@ -645,6 +671,22 @@ def render_markdown(data: dict[str, Any], report: RiskReport) -> str:
                     lines.append(f"- **{item.get('note', '-')}**（交叉印证：{item.get('cross_check', '-')}）")
                 else:
                     lines.append(f"- {item}")
+
+    rq = data.get("risk_quadrants")
+    if isinstance(rq, dict):
+        lines.extend(
+            [
+                "",
+                "## 商业征信四维风险扫描（自身 / 关联 / 历史 / 提示）",
+                "",
+                "| 风险维度 | 计数 | 核心摘要 / 风险传导来源 |",
+                "| --- | ---: | --- |",
+                f"| **自身风险** | `{int(rq.get('self_risk_count') or 0)}` | {'；'.join(rq.get('self_risk_highlights') or []) or '暂无高危记录'} |",
+                f"| **关联风险** | `{int(rq.get('related_risk_count') or 0)}` | {'；'.join(rq.get('related_risk_highlights') or []) or '待拆解股东/子公司/被投传导源'} |",
+                f"| **历史风险** | `{int(rq.get('historical_risk_count') or 0)}` | {'；'.join(rq.get('historical_risk_highlights') or []) or '暂无历史风险记录'} |",
+                f"| **提示信息** | `{int(rq.get('notice_count') or 0)}` | {'；'.join(rq.get('notice_highlights') or []) or '常规工商/变更动态'} |",
+            ]
+        )
 
     lines.extend(
         [
