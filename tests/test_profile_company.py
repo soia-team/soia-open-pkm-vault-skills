@@ -345,6 +345,36 @@ def test_official_website_audit_procurement_and_disclosure():
     assert "一线知情补充与公开数据交叉印证" in md
 
 
+def test_risk_quadrants_four_dimensions():
+    mod = _load_module()
+    snap = {
+        "company_name": "示例关联风险关注企业",
+        "uscc": "91370000MA00000100",
+        "status": "开业",
+        "risk_quadrants": {
+            "self_risk_count": 0,
+            "related_risk_count": 47,
+            "historical_risk_count": 6,
+            "notice_count": 32,
+            "self_risk_highlights": [],
+            "related_risk_highlights": ["主要来自参股基金被投企业及历史承接主体司法/股权冻结"],
+            "historical_risk_highlights": ["历史被执行及经营异常已移出"],
+            "notice_highlights": ["法定代表人及注册地址变更", "新增分支机构"],
+        },
+    }
+    report = mod.evaluate_company(snap)
+    assert report.overall_level == "AMBER"
+    codes = {f.code for f in report.findings}
+    assert "HIGH_RELATED_RISK_EXPOSURE" in codes
+    assert "HISTORICAL_RISK_FOOTPRINT" in codes
+    md = mod.render_markdown(snap, report)
+    assert "## 商业征信四维风险扫描（自身 / 关联 / 历史 / 提示）" in md
+    assert "`47`" in md
+    assert "`6`" in md
+    assert "`32`" in md
+
+
+
 
 
 
