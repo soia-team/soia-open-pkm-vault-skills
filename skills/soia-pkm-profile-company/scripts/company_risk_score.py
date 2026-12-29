@@ -529,6 +529,31 @@ def render_markdown(data: dict[str, Any], report: RiskReport) -> str:
             "",
             "---",
             "",
+            "## 股东结构与核心股东穿透画像",
+            "",
+        ]
+    )
+    shareholders = data.get("shareholders") or []
+    if shareholders:
+        lines.extend(
+            [
+                "| 股东名称 | 类型 | 持股比例 | 认缴 / 实缴（万元） | 角色定位与关联企业/高管穿透 |",
+                "| --- | :---: | :---: | :---: | --- |",
+            ]
+        )
+        for sh in shareholders:
+            sub_w = sh.get("subscribed_wan", "-")
+            paid_w = sh.get("paid_wan", "-")
+            assoc = sh.get("associated_summary") or sh.get("role_note") or "-"
+            lines.append(
+                f"| {sh.get('name', '-')} | {sh.get('type', '自然人')} | {sh.get('share_pct', '-')} | {sub_w} / {paid_w} | {assoc} |"
+            )
+    else:
+        lines.append("- 暂无股东明细，待从国家企业信用信息公示系统或爱企查补充全部股东及关联画像。")
+
+    lines.extend(
+        [
+            "",
             "## 历史高管与历史股东演进",
             "",
         ]
@@ -748,9 +773,29 @@ def render_summary_markdown(data: dict[str, Any], report: RiskReport) -> str:
         f"| 最新社保参保人数 | `{latest_insured}` 人 |",
         f"| 四维风险（自身/关联/历史/提示） | `{rq.get('self_risk_count', '-')}` / `{rq.get('related_risk_count', '-')}` / `{rq.get('historical_risk_count', '-')}` / `{rq.get('notice_count', '-')}` |",
         "",
-        "## 核心命中信号",
-        "",
     ]
+    shareholders = data.get("shareholders") or []
+    if shareholders:
+        lines.extend(
+            [
+                "## 核心股东与关联画像",
+                "",
+                "| 股东名称 | 持股比例 | 认缴 / 实缴（万元） | 身份定性与关联企业摘要 |",
+                "| --- | :---: | :---: | --- |",
+            ]
+        )
+        for sh in shareholders:
+            lines.append(
+                f"| {sh.get('name', '-')} | {sh.get('share_pct', '-')} | {sh.get('subscribed_wan', '-')} / {sh.get('paid_wan', '-')} | {sh.get('associated_summary') or sh.get('role_note') or '-'} |"
+            )
+        lines.append("")
+
+    lines.extend(
+        [
+            "## 核心命中信号",
+            "",
+        ]
+    )
     if report.findings:
         for f in report.findings:
             icon = {"RED": "🔴", "AMBER": "🟡", "GREEN": "🟢"}[f.level]

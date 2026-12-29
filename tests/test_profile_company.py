@@ -395,6 +395,24 @@ def test_cli_generates_dual_summary_and_detail_reports(tmp_path: Path):
                     "historical_risk_count": 0,
                     "notice_count": 3,
                 },
+                "shareholders": [
+                    {
+                        "name": "测试大股东",
+                        "type": "自然人",
+                        "share_pct": "60%",
+                        "subscribed_wan": 300,
+                        "paid_wan": 300,
+                        "associated_summary": "实控人，另控杭州某物联网公司（80%）",
+                    },
+                    {
+                        "name": "测试二股东",
+                        "type": "自然人",
+                        "share_pct": "40%",
+                        "subscribed_wan": 200,
+                        "paid_wan": 200,
+                        "associated_summary": "无大型实业背景，倾向个人财务投资人",
+                    },
+                ],
             },
             ensure_ascii=False,
         ),
@@ -419,7 +437,11 @@ def test_cli_generates_dual_summary_and_detail_reports(tmp_path: Path):
     detail_text = md_out.read_text(encoding="utf-8")
     assert "双报告测试科技有限公司：尽调总览与执行摘要" in sum_text
     assert "[[01_企业尽调与风险审计报告]]" in sum_text
+    assert "## 核心股东与关联画像" in sum_text
+    assert "测试二股东" in sum_text
     assert "双报告测试科技有限公司：企业尽调与风险审计报告" in detail_text
+    assert "## 股东结构与核心股东穿透画像" in detail_text
+    assert "杭州某物联网公司" in detail_text
 
 
 
