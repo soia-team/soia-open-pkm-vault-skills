@@ -374,6 +374,55 @@ def test_risk_quadrants_four_dimensions():
     assert "`32`" in md
 
 
+def test_cli_generates_dual_summary_and_detail_reports(tmp_path: Path):
+    snap = tmp_path / "snap.json"
+    sum_out = tmp_path / "00_尽调总览与执行摘要.md"
+    md_out = tmp_path / "01_企业尽调与风险审计报告.md"
+    snap.write_text(
+        json.dumps(
+            {
+                "company_name": "双报告测试科技有限公司",
+                "uscc": "91370500MA00000101",
+                "status": "开业",
+                "founded_date": "2020-01-01",
+                "legal_representative": "测试人",
+                "registered_capital_wan": 500,
+                "paid_in_capital_wan": 500,
+                "annual_reports": [{"year": 2025, "insured_count": 12}],
+                "risk_quadrants": {
+                    "self_risk_count": 0,
+                    "related_risk_count": 2,
+                    "historical_risk_count": 0,
+                    "notice_count": 3,
+                },
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT_PATH),
+            "--input",
+            str(snap),
+            "--summary-out",
+            str(sum_out),
+            "--markdown-out",
+            str(md_out),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    sum_text = sum_out.read_text(encoding="utf-8")
+    detail_text = md_out.read_text(encoding="utf-8")
+    assert "双报告测试科技有限公司：尽调总览与执行摘要" in sum_text
+    assert "[[01_企业尽调与风险审计报告]]" in sum_text
+    assert "双报告测试科技有限公司：企业尽调与风险审计报告" in detail_text
+
+
+
 
 
 

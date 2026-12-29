@@ -1,3 +1,8 @@
+## [1.15.22] - 2026-12-29
+
+### Changed
+- `soia-pkm-profile-company` (`v1.8.0`): 固化「双报告 + 全景图」三件套交付规范（`00_尽调总览与执行摘要.md` 一页式整体审计摘要 + `01_企业尽调与风险审计报告.md` 全量证据底稿 + `_配图/00-<公司简称>全景图.png` 白底 2x 高清全景图），并在 `company_risk_score.py` 中新增 `render_summary_markdown` 与 `--summary-out` 参数一键生成双报告。
+
 ## [1.15.21] - 2026-12-29
 
 ### Changed
