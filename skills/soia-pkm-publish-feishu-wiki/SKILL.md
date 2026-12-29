@@ -4,9 +4,9 @@ description: 将 Obsidian 笔记、深度整理稿与配图按本地目录镜像
 dependencies:
   optional:
     - soia-cwork-feishu-cli
-version: 1.0.1
+version: 1.0.2
 created_at: 2026-12-10 16:58:00
-updated_at: 2026-12-16 11:36:00
+updated_at: 2026-12-23 12:30:00
 created_by: claude sonnet 4.6
 updated_by: gemini-4-hydrogen
 ---
@@ -74,7 +74,7 @@ updated_by: gemini-4-hydrogen
 1. **Obsidian 语法清洗规则**：
    - 剥离顶部 YAML frontmatter（`--- ... ---`）；
    - 剥离与 Wiki 节点同名的首行 `# H1`（避免飞书文档标题与正文首行重复）及顶部 `> [!source]` 来源信息块；
-   - 剥离末尾 Obsidian 专属区块（`## 我的看法`、`## 关联`、`## 线上模型校勘表`）；
+   - 剥离末尾 Obsidian 专属区块（`## 我的看法`、`## 关联`、`## 线上模型校勘表`）及中间机器草稿区块（`## 图片文字解析（OCR）` / `## 图片文字解析`），防止未校对 OCR 乱码混入飞书阅读版；
    - 去除 `==...==` 高亮标记，保留内部加粗或文本；
    - 将 `> [!info]- ...` / `> [!tip] ...` / `> [!quote] ...` 等 Obsidian Callout 转为飞书可读引用标题（如 `> **💡 一句话总结**`）；
    - 将顶部关联导航中的 `[[...]]` 双链替换为飞书 Wiki 互链（若目标尚未推送则转为纯文本）。

@@ -298,6 +298,54 @@ def test_related_party_disclosure_ledger_and_contract_cliff():
     assert "2,000.00" in md
 
 
+def test_official_website_audit_procurement_and_disclosure():
+    mod = _load_module()
+    snap = {
+        "company_name": "示例国有控股寿险股份有限公司",
+        "uscc": "91370000MA00000099",
+        "status": "开业",
+        "registered_capital_wan": 1700000,
+        "paid_in_capital_wan": 1700000,
+        "annual_reports": [{"year": 2025, "insured_count": 47}],
+        "official_website_audit": {
+            "url": "https://example-insurer.com",
+            "governance_summary": "设20个一级部门（含信息科技中心），高管9人",
+            "missing_mandatory_disclosures": ["偿付能力季度报告", "年度信息披露报告"],
+            "procurement_summary": {
+                "total_notices": 480,
+                "awarded_count": 172,
+                "it_outsourcing_pool": ["中科软", "东华软件", "上海新致", "高伟达", "深圳鹏开"],
+                "related_vendor_zero_awards": ["关联科技外包有限公司"],
+                "key_vendors": [
+                    {
+                        "project": "新会计准则实施项目",
+                        "vendor": "某头部云科技公司",
+                        "amount_wan": 1120.0,
+                        "method": "公开招标",
+                    }
+                ],
+            },
+            "field_intel_notes": [
+                {
+                    "note": "法理济南单总部，过渡期北京总部人员挂靠北京市分公司",
+                    "cross_check": "印证济南总部参保47人、分支289人及北京大额职场整租",
+                }
+            ],
+        },
+    }
+    report = mod.evaluate_company(snap)
+    assert report.overall_level == "AMBER"
+    codes = {f.code for f in report.findings}
+    assert "WEBSITE_DISCLOSURE_GAP" in codes
+    assert "RELATED_VENDOR_ZERO_AWARDS" in codes
+    md = mod.render_markdown(snap, report)
+    assert "## 官网深度审计（信息披露与招投标穿透）" in md
+    assert "新会计准则实施项目" in md
+    assert "IT 通用外包人力框架池" in md
+    assert "一线知情补充与公开数据交叉印证" in md
+
+
+
 
 
 

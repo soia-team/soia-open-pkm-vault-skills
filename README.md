@@ -6,13 +6,13 @@
 
 **别再收藏吃灰——把散落资料变成能用的知识资产**
 
-本地 Markdown，不锁平台；29 个技能串起「采集 → 转写 → 整理 → 提炼 → 转换 → 巡检」完整知识生命周期
+本地 Markdown，不锁平台；30 个精选技能（全量见 [`skills/README.md`](skills/README.md)）串起「采集 → 转写 → 整理 → 提炼 → 转换 → 巡检」完整知识生命周期
 
 [English](README.en.md) · 中文 · [技能索引表](skills/README.md) · [版本日志](CHANGELOG.md) · [全生态门户](https://github.com/soia-team/soia-open-skills)
 
 <p align="center">
   <img alt="plugin version" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fsoia-team%2Fsoia-open-pkm-vault-skills%2Fmain%2F.claude-plugin%2Fplugin.json&query=%24.version&label=plugin&color=F5A623&prefix=v">
-  <img alt="skills" src="https://img.shields.io/badge/技能-29-brightgreen">
+  <img alt="skills" src="https://img.shields.io/badge/技能-30-brightgreen">
   <img alt="hosts" src="https://img.shields.io/badge/宿主-Claude%20%C2%B7%20Codex%20%C2%B7%20WorkBuddy-8A2BE2">
   <img alt="always-on cost" src="https://img.shields.io/badge/常驻-~2.4k%20tok-lightgrey">
   <img alt="license" src="https://img.shields.io/github/license/soia-team/soia-open-pkm-vault-skills?color=blue">
@@ -44,7 +44,7 @@ flowchart LR
 | **网盘、文档与书库盘点** | `alipan-curator` / `baidu-netdisk-ops` / `clip-drive` / `library-weread-sync` → `query-vault` | 馆藏目录、可搜索文档正文、微信读书划线同步、区分证据与现行状态的只读检索 |
 | **零起点搭建 Obsidian 库** | `bootstrap-vault-base` → `bootstrap-vault-obsidian` → `manage-vault-lifecycle` → `log-agent-sessions` | 中立 Markdown 目录骨架 + Obsidian Bases/CSS 配置 + 最小化 AI 会话改动快照 |
 
-## 29 个技能
+## 30 个精选技能
 
 ### 01 建库与维护　`需求与规范 → 本地知识库结构与标准体系`
 
@@ -99,6 +99,7 @@ flowchart LR
 |---|---|:-:|
 | [`soia-pkm-transform-article-visual`](https://github.com/soia-team/soia-open-skills/blob/main/docs/skills/soia-pkm-transform-article-visual.md) | 转为长图、信息图、海报、封面与插画（本地 HTML/CSS 截图默认零成本） | ✅ |
 | [`soia-pkm-transform-article-notebooklm`](https://github.com/soia-team/soia-open-skills/blob/main/docs/skills/soia-pkm-transform-article-notebooklm.md) | 用 NotebookLM 转为试卷、闪卡、思维导图与播客 | 🟡 |
+| [`soia-pkm-write-tech-article`](./skills/soia-pkm-write-tech-article/) | 撰写仓无关的研发工程技术文章（故障复盘 / 架构深潜 / 横评实证），强制清晰标题公式、7 要素、按事定长与图文证据 | ✅ |
 
 ✅ 装完即用　🟡 需先备齐对应本地工具、登录态或 API key；执行前先跑各技能内置体检（`doctor`）可自动报告缺项
 
@@ -116,7 +117,7 @@ flowchart LR
 
 ## 安装
 
-三个主流宿主任选，装整个领域插件即 29 个技能一次到位。
+三个主流宿主任选，装整个领域插件即全仓技能一次到位。
 
 发布与本机安装分开：默认按项目、明确宿主、单个技能定向安装；全局、整域或全宿主范围只有用户明确选择并先看 dry-run 后执行，发布不会自动同步到本机。
 
@@ -143,7 +144,7 @@ python3 <soia-open-skills>/skills/soia-meta-skill-release/scripts/install_workbu
 
 | 路径 | 职责 |
 |---|---|
-| [`skills/`](./skills/) | 29 个技能源码目录，每个技能以 `SKILL.md` 为跨宿主唯一规范真源 |
+| [`skills/`](./skills/) | 全仓技能源码目录（自动生成全量清单见 `skills/README.md`），每个技能以 `SKILL.md` 为跨宿主唯一规范真源 |
 | [`skills/README.md`](./skills/README.md) | 由 `scripts/generate_skill_catalog.py` 自动生成的机器真源全量索引（勿手改） |
 | [`SKILL_SPEC.md`](./SKILL_SPEC.md) | 技能编写、frontmatter、门禁与验收规范 |
 | [`DATA_STORAGE_SPEC.md`](./DATA_STORAGE_SPEC.md) | 统一配置（`~/.config/soia-skills/`）、状态缓存、临时文件与隐私隔离规范 |

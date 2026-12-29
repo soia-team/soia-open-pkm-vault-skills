@@ -1,6 +1,6 @@
 {
   "name": "soia-pkm-vault",
-  "version": "1.15.19",
+  "version": "1.15.20",
   "description": "Personal knowledge vault curator: archive web, WeChat, X and cloud-drive material into a local Markdown vault, organize it, and turn it into interpretations, long images and study material.",
   "author": {
     "name": "soia-team"
@@ -43,7 +43,8 @@
     "./skills/soia-pkm-transcribe-media",
     "./skills/soia-pkm-transform-article-notebooklm",
     "./skills/soia-pkm-transform-article-visual",
-    "./skills/soia-pkm-translate-article-zh"
+    "./skills/soia-pkm-translate-article-zh",
+    "./skills/soia-pkm-write-tech-article"
   ],
   "expertType": "agent",
   "agentName": "soia-pkm-vault",
