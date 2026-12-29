@@ -701,10 +701,71 @@ def render_markdown(data: dict[str, Any], report: RiskReport) -> str:
     return "\n".join(lines)
 
 
+def render_summary_markdown(data: dict[str, Any], report: RiskReport) -> str:
+    """Render a concise one-page executive audit summary (00_尽调总览与执行摘要.md)."""
+    badge = {"RED": "🔴 高危红灯", "AMBER": "🟡 关注黄灯", "GREEN": "🟢 稳健绿灯"}[report.overall_level]
+    decision_map = {
+        "RED": "坚决回避预付大额款项、入职签合同或无担保赊销；高度警惕关联换壳/代持法人风险。",
+        "AMBER": "谨慎推进，需围绕下方警示项补充合同保障条款（如阶段付款、履约担保或核验审批进度）。",
+        "GREEN": "信用基本盘稳健，无明显司法/欠薪硬伤；结合体量与业务匹配度推进常规合作。",
+    }
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+    annual_reports = data.get("annual_reports") or []
+    latest_insured = (
+        annual_reports[-1].get("insured_count", "-") if annual_reports and isinstance(annual_reports[-1], dict) else "-"
+    )
+    rq = data.get("risk_quadrants") if isinstance(data.get("risk_quadrants"), dict) else {}
+    diagram_rel = data.get("diagram_rel_path") or f"_配图/00-{report.company_name}全景图.png"
+    lines = [
+        "---",
+        "tags: [企业尽调, 执行摘要, 整体审计]",
+        f'title: "{report.company_name} — 尽调总览与执行摘要"',
+        f"company_name: {report.company_name}",
+        f"uscc: {report.uscc}",
+        f"risk_level: {report.overall_level}",
+        f"risk_score: {report.score}",
+        f"updated_at: {now_str}",
+        "---",
+        "",
+        f"# {report.company_name}：尽调总览与执行摘要",
+        "",
+        f"> 完整证据底稿详见：[[01_企业尽调与风险审计报告]]",
+        "",
+        f"![{report.company_name}全景图]({diagram_rel})",
+        "",
+        "## 一页式审计定论",
+        "",
+        f"- **综合评级**：{badge}（量化风险分：`{report.score}`｜红 `{sum(1 for f in report.findings if f.level == 'RED')}` / 黄 `{sum(1 for f in report.findings if f.level == 'AMBER')}` / 绿 `{sum(1 for f in report.findings if f.level == 'GREEN')}`）",
+        f"- **核心决策建议**：{decision_map[report.overall_level]}",
+        "",
+        "## 关键指标速览",
+        "",
+        "| 指标 | 实测快照 |",
+        "| --- | --- |",
+        f"| 统一社会信用代码 / 状态 | `{report.uscc or '待补充'}` ｜ {data.get('status') or '待补充'} |",
+        f"| 法定代表人 / 成立日期 | {data.get('legal_representative') or '待补充'} ｜ {data.get('founded_date') or '待补充'} |",
+        f"| 注册 / 实缴资本 | `{data.get('registered_capital_wan', '-')}` 万 / `{data.get('paid_in_capital_wan', '-')}` 万 |",
+        f"| 最新社保参保人数 | `{latest_insured}` 人 |",
+        f"| 四维风险（自身/关联/历史/提示） | `{rq.get('self_risk_count', '-')}` / `{rq.get('related_risk_count', '-')}` / `{rq.get('historical_risk_count', '-')}` / `{rq.get('notice_count', '-')}` |",
+        "",
+        "## 核心命中信号",
+        "",
+    ]
+    if report.findings:
+        for f in report.findings:
+            icon = {"RED": "🔴", "AMBER": "🟡", "GREEN": "🟢"}[f.level]
+            lines.append(f"- {icon} **{f.title}**（`{f.code}`）：{f.detail}")
+    else:
+        lines.append("- 🟢 暂未命中明显高危或警示风险项。")
+    lines.append("")
+    return "\n".join(lines)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Score corporate due-diligence risk from JSON snapshot.")
     parser.add_argument("--input", required=True, help="Path to structured company snapshot JSON.")
-    parser.add_argument("--markdown-out", help="Optional path to write Obsidian Markdown skeleton.")
+    parser.add_argument("--markdown-out", help="Optional path to write full Obsidian Markdown report.")
+    parser.add_argument("--summary-out", help="Optional path to write one-page executive summary Markdown.")
     args = parser.parse_args()
 
     data = json.loads(Path(args.input).read_text(encoding="utf-8"))
@@ -715,6 +776,10 @@ def main() -> int:
         out_path = Path(args.markdown_out)
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(render_markdown(data, report), encoding="utf-8")
+    if args.summary_out:
+        sum_path = Path(args.summary_out)
+        sum_path.parent.mkdir(parents=True, exist_ok=True)
+        sum_path.write_text(render_summary_markdown(data, report), encoding="utf-8")
     return 0
 
 
